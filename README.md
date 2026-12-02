@@ -19,7 +19,7 @@ Open `index.html` in a browser (Three.js r128 loads from cdnjs). No build step n
 Cinematic landing (serif and heavy-sans headline, glass stat bar, two entry buttons), floating glass nav, framed engineering bay and live viewport, segmented part tabs, refreshed gauges, debrief and mission-setup drawer. All features, element IDs and keyboard shortcuts are unchanged. Small UX fixes: inline validation in Mission planner (no blocking dialog) and the debrief opens at the top. Fonts: see v4 below.
 
 ## v4 layout and type
-- Side-panel layout like Claude: the 3D viewport is the main area and the engineering bay is a collapsible right-hand panel with its own header and close button (toggle in the nav, desktop only). Mission setup docks in the same right slot without a dark scrim, so the viewport stays visible. On phones the bay stays stacked under the viewport and setup is a bottom sheet.
+- Side-panel layout like Claude: the 3D viewport is the main area and the engineering bay is a collapsible left-hand panel with its own header and close button (toggle in the nav, desktop only). Mission setup docks in the same left slot without a dark scrim, so the viewport stays visible. On phones the bay stays stacked under the viewport and setup is a bottom sheet.
 - Type: Claude-style pairing. Newsreader (serif) for headings and Inter for all UI text and numbers, with `Anthropic Serif` / `Anthropic Sans` first in the stack so they win wherever installed. Colour scheme unchanged.
 
 ## Roadmap
