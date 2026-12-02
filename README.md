@@ -15,6 +15,9 @@ Open `index.html` in a browser (Three.js r128 loads from cdnjs). No build step n
 - `python3 build.py` rebuilds `index.html`
 - `node tests/sim-golden.js` prints the three golden builds (A crashes, B reaches orbit, C fails power and budget)
 
+## v3 UI refresh
+Cinematic landing (serif and heavy-sans headline, glass stat bar, two entry buttons), floating glass nav, framed engineering bay and live viewport, segmented part tabs, refreshed gauges, debrief and mission-setup drawer. All features, element IDs and keyboard shortcuts are unchanged. Small UX fixes: inline validation in Mission planner (no blocking dialog) and the debrief opens at the top. Fonts: Archivo, Instrument Serif, Manrope, JetBrains Mono (Google Fonts).
+
 ## Roadmap
 Agency flag creator, grid VAB, docking, landing, re-entry. Full spec in `docs/BUILD_PROMPT.md`.
 

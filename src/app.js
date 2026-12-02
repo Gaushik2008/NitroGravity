@@ -378,7 +378,7 @@ function showDeb(){
   +(samples.length>2?'<div class="charts">'+chart('Altitude','km','alt')+chart('Velocity','m/s','v')+'</div>':'')
   +'<div><h3 style="font:600 12px var(--display);letter-spacing:.16em;text-transform:uppercase;color:var(--muted);margin:0 0 8px">'+(allOk?'Make it cheaper, faster or more efficient':'What to change')+'</h3><div class="list">'+fixes+'</div></div>'
   +'<div class="row"><button class="btn pri" data-deb="rebuild">Rebuild this design</button><button class="btn" data-deb="reset">Reset to starter</button><button class="btn" data-deb="replay">Launch again</button></div></div>';
- el.hidden=false;el.scrollTop=0;const f=$('[data-deb=rebuild]',el);if(f)f.focus();announce(head);
+ el.hidden=false;el.scrollTop=0;const f=$('[data-deb=rebuild]',el);if(f)f.focus({preventScroll:true});announce(head);
 }
 function closeDeb(){clearTimeout(debTimer);$('#deb').hidden=true;}
 function backToBuild(){closeDeb();mode='build';fl=null;exploded=false;visAlt=0;rky=0;if(R){debris.forEach(d=>scene.remove(d.g));debris.length=0;P.life.fill(0);rebuildRocket();rkGroup.visible=true;coreDone=fairDone=false;deployT=-1;}
@@ -500,7 +500,7 @@ function renderMissionSuggestions(specs){
  s.hidden=false;
  s.innerHTML=`
   <div class="suggestion-card">
-   <h4>📋 Mission Analysis: ${specs.payload} kg to ${specs.targetAlt} km</h4>
+   <h4>Mission Analysis: ${specs.payload} kg to ${specs.targetAlt} km</h4>
    <div class="spec-row"><b>Delta-V required</b><span>${specs.dv.toLocaleString()} m/s</span></div>
    <div class="spec-row"><b>Propellant mass</b><span>${specs.propMass.toLocaleString()} kg</span></div>
    <div class="spec-row"><b>Total wet mass</b><span>${specs.wetMass.toLocaleString()} kg</span></div>
@@ -516,7 +516,7 @@ function renderMissionSuggestions(specs){
    <div class="spec-row"><b>Estimated cost</b><span>${specs.cost}</span></div>
   </div>
   <div class="suggestion-card">
-   <h4>🔬 Materials & Composition</h4>
+   <h4>Materials & Composition</h4>
    <div class="prop-grid">
     <div class="prop-item"><div class="prop-label">Structure</div><div class="prop-value">${specs.materials.structure}</div></div>
     <div class="prop-item"><div class="prop-label">Tanks</div><div class="prop-value">${specs.materials.tank}</div></div>
@@ -525,7 +525,7 @@ function renderMissionSuggestions(specs){
    </div>
   </div>
   <div class="suggestion-card">
-   <h4>⚗️ Physical Properties (Al-Li 2195 baseline)</h4>
+   <h4>Physical Properties (Al-Li 2195 baseline)</h4>
    <div class="prop-grid">
     <div class="prop-item"><div class="prop-label">Density</div><div class="prop-value">${specs.physProps.density} kg/m³</div></div>
     <div class="prop-item"><div class="prop-label">Yield Strength</div><div class="prop-value">${specs.physProps.yieldStrength} MPa</div></div>
@@ -537,7 +537,7 @@ function renderMissionSuggestions(specs){
    </div>
   </div>
   <div class="suggestion-card">
-   <h4>🧪 Chemical / Propulsion Properties</h4>
+   <h4>Chemical / Propulsion Properties</h4>
    <div class="prop-grid">
     <div class="prop-item"><div class="prop-label">Fuel</div><div class="prop-value">${specs.chemProps.fuel}</div></div>
     <div class="prop-item"><div class="prop-label">Oxidizer</div><div class="prop-value">${specs.chemProps.oxidizer}</div></div>
@@ -548,7 +548,7 @@ function renderMissionSuggestions(specs){
    </div>
   </div>
   <div class="suggestion-card">
-   <h4>🎯 Mission Purpose Requirements</h4>
+   <h4>Mission Purpose Requirements</h4>
    <div class="prop-grid">
     <div class="prop-item"><div class="prop-label">Description</div><div class="prop-value" style="font-size:11px;color:var(--muted)">${specs.purposeDesc}</div></div>
     <div class="prop-item"><div class="prop-label">Power Required</div><div class="prop-value">${specs.requiredParts.power} kW</div></div>
@@ -565,7 +565,7 @@ function renderRocketSpecs(specs){
  const s=$('#rocket-specs');
  s.innerHTML=`
   <div class="spec-group">
-   <h4>📐 Vehicle Geometry</h4>
+   <h4>Vehicle Geometry</h4>
    <div class="spec-grid">
     <div class="spec-item"><div class="spec-label">Core Diameter</div><div class="spec-value">${specs.coreDiameter}</div></div>
     <div class="spec-item"><div class="spec-label">Total Length</div><div class="spec-value">${specs.length}</div></div>
@@ -576,7 +576,7 @@ function renderRocketSpecs(specs){
    </div>
   </div>
   <div class="spec-group">
-   <h4>🚀 Propulsion</h4>
+   <h4>Propulsion</h4>
    <div class="spec-grid">
     <div class="spec-item"><div class="spec-label">Thrust (SL)</div><div class="spec-value">${specs.thrust}</div></div>
     <div class="spec-item"><div class="spec-label">TWR</div><div class="spec-value">${specs.twr}</div></div>
@@ -587,7 +587,7 @@ function renderRocketSpecs(specs){
    </div>
   </div>
   <div class="spec-group">
-   <h4>💰 Program</h4>
+   <h4>Program</h4>
    <div class="spec-grid">
     <div class="spec-item"><div class="spec-label">Build Time</div><div class="spec-value">${specs.buildTime}</div></div>
     <div class="spec-item"><div class="spec-label">Estimated Cost</div><div class="spec-value">${specs.cost}</div></div>
@@ -643,7 +643,7 @@ document.addEventListener('click',e=>{
   const purp=$('#mission-purpose').value.trim();
   const payload=+$('#mission-payload-mass').value||500;
   const alt=+$('#mission-orbit-alt').value||400;
-  if(!dest||!purp){alert('Please enter destination and purpose');return;}
+  const er=$('#mp-err');if(!dest||!purp){er.textContent='Enter a destination and a purpose, then generate again.';er.hidden=false;announce(er.textContent);(dest?$('#mission-purpose'):$('#mission-destination')).focus();return;}er.hidden=true;
   const mission=inferMission(dest,purp);
   const specs=calcRocketSpecs(mission,payload,alt);
   renderMissionSuggestions(specs);
