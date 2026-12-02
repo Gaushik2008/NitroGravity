@@ -16,7 +16,7 @@
  --sans:'Anthropic Sans','Inter',ui-sans-serif,system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;
  --serif:'Anthropic Serif','Newsreader','Tiempos Text',ui-serif,Georgia,'Times New Roman',serif;
  --display:var(--sans); --body:var(--sans); --mono:var(--sans);
- --bayw:clamp(360px,32vw,440px);
+ --bayw:clamp(360px,32vw,440px); --peekw:min(520px,calc(100vw - 24px));
  --r:22px; --ease:cubic-bezier(.2,.9,.2,1);
  color-scheme:dark;
 }
@@ -48,6 +48,7 @@ a{color:var(--cyan)}
 .sec{display:flex;flex-direction:column;gap:12px}
 .sec>h2{margin:0;font:400 24px/1.15 var(--serif);letter-spacing:-.01em;color:var(--text);display:flex;justify-content:space-between;align-items:baseline}
 .sec:has(#wsel){display:none}
+.sec:has(#rocket-specs:empty){display:none}
 #wtabs,#wsel{display:none!important}
 
 /* ---------- nav ---------- */
@@ -68,6 +69,8 @@ body:has(#app.hero) #nv-panel{display:none}
 
 /* ---------- landing hero ---------- */
 #app.hero{padding:0;gap:0;grid-template-columns:0 minmax(0,1fr)}
+body:has(#peek:not([hidden])) #app{grid-template-columns:var(--peekw) minmax(0,1fr);gap:12px}
+body:has(#peek:not([hidden])) #app.hero{grid-template-columns:calc(var(--peekw) + 12px) minmax(0,1fr);gap:0}
 #app.hero #stage{border:0;border-radius:0;box-shadow:none}
 #app.hero #bay,#app.hero #bar,#app.hero #hudTL,#app.hero #hudTR,#app.hero #log{display:none}
 #hero{position:absolute;inset:0;z-index:3;display:none;flex-direction:column;justify-content:flex-end;gap:clamp(18px,3.2vh,34px);padding:92px clamp(18px,5vw,76px) clamp(18px,4vh,44px);background:linear-gradient(90deg,rgba(2,4,9,.92) 0%,rgba(2,4,9,.74) 42%,rgba(2,4,9,.34) 70%,transparent 94%),linear-gradient(0deg,rgba(2,4,9,.94) 0,transparent 46%);pointer-events:none}
@@ -227,7 +230,7 @@ body:has(#peek:not([hidden])) #ref{display:none}
 #peek{position:fixed;inset:0;z-index:30;pointer-events:none}
 .pk-scrim{display:none;position:absolute;inset:0;background:rgba(3,6,12,.66);backdrop-filter:blur(4px)}
 #peek:not([hidden]) .pk-scrim{animation:fadeIn .35s ease both}
-.pk-pan{pointer-events:auto;position:absolute;top:76px;left:12px;bottom:12px;width:min(520px,calc(100% - 24px));background:var(--surface);border:1px solid var(--line2);border-radius:var(--r);display:flex;flex-direction:column;min-height:0;overflow:hidden;box-shadow:0 40px 100px -20px rgba(0,0,0,.9);animation:pkin .32s var(--ease)}
+.pk-pan{pointer-events:auto;position:absolute;top:76px;left:12px;bottom:12px;width:var(--peekw);background:var(--surface);border:1px solid var(--line2);border-radius:var(--r);display:flex;flex-direction:column;min-height:0;overflow:hidden;box-shadow:0 40px 100px -20px rgba(0,0,0,.9);animation:pkin .32s var(--ease)}
 @keyframes pkin{from{transform:translateX(-30px);opacity:0}to{transform:none;opacity:1}}
 .pk-h{padding:14px 14px 14px 20px;display:flex;justify-content:space-between;gap:12px;align-items:center;border-bottom:1px solid var(--line)}
 .pk-h h3{margin:0;font:500 18px/1.2 var(--serif);letter-spacing:-.005em}.pk-h p{margin:3px 0 0;color:var(--muted);font-size:12px}
@@ -302,6 +305,7 @@ body:has(#peek:not([hidden])) #ref{display:none}
  .bay-body{overflow:visible;padding:20px 16px calc(28px + env(safe-area-inset-bottom,0px))}
  #app.bay-closed #bay{opacity:1;visibility:visible;pointer-events:auto;border-width:1px}
  #peek{pointer-events:auto}.pk-scrim{display:block}
+ body:has(#peek:not([hidden])) #app,body:has(#peek:not([hidden])) #app.hero{display:block}
  #ref{right:max(26px,env(safe-area-inset-right,0px))}
  #hudTR{max-width:none}#hint{display:none}
  #hudTL{top:10px;left:10px} #hudTR{top:10px;right:10px}
