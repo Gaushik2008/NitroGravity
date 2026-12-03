@@ -22,6 +22,9 @@ Cinematic landing (serif and heavy-sans headline, glass stat bar, two entry butt
 - Side-panel layout like Claude: the 3D viewport is the main area and the engineering bay is a collapsible left-hand panel with its own header and close button (toggle in the nav, desktop only). Mission setup docks in the same left slot without a dark scrim, so the viewport stays visible. On phones the bay stays stacked under the viewport and setup is a bottom sheet.
 - Type: Claude-style pairing. Newsreader (serif) for headings and Inter for all UI text and numbers, with `Anthropic Serif` / `Anthropic Sans` first in the stack so they win wherever installed. Colour scheme unchanged.
 
+## Your own material (Mission setup, step 3)
+"Add your own material" asks for: name, density (g/cm3), yield strength (MPa), melting range, thermal conductivity (W/m.K), composition, where it is used, and the rocket attachment it goes on (plus an optional relative cost). Entries are validated with an inline message under the field. Density, yield strength and melting point are mapped to the mass, load-limit and heat multipliers the simulator already uses (Al 2219 = x1.00), so the material is scored and can be launched like the built-in ones. Conductivity, composition, use and attachment are recorded and shown on its card. Text is stripped of markup characters. `node tests/user-material.js` covers validation and the mapping.
+
 ## Roadmap
 Agency flag creator, grid VAB, docking, landing, re-entry. Full spec in `docs/BUILD_PROMPT.md`.
 

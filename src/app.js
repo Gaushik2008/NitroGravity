@@ -621,6 +621,7 @@ function bayOpen(){return !$('#app').classList.contains('bay-closed');}
 document.addEventListener('click',e=>{
  const t=e.target.closest('button,[data-tab]');if(!t)return;
  if(t.dataset.bay){setBay(t.dataset.bay==='toggle'?!bayOpen():t.dataset.bay==='open');return;}
+ if(t.dataset.umSubmit!==undefined){submitUserMat();return;}
  if(t.dataset.pk){pkAct(t.dataset.pk);return;}
  if(t.dataset.pkd){mission.dest=DESTS[t.dataset.pkd].n.toLowerCase();renderPeek();return;}
  if(t.dataset.pkp){const P=PURPS[t.dataset.pkp];mission.purp=P.n.toLowerCase();mission.dest=DESTS[P.dest].n.toLowerCase();renderPeek();return;}
@@ -673,7 +674,28 @@ document.addEventListener('keydown',e=>{if(e.target.matches&&e.target.matches('i
 /* ---------- mission setup side peek ---------- */
 build.world='earth';
 const mission={name:'Aurora-1',dest:'low earth orbit',purp:'',payload:''};
-const STEPS=['Mission','Limits','Materials','Plan'];let pkStep=0;
+const STEPS=['Mission','Limits','Materials','Plan'];
+const userForm={name:'',rho:'',ys:'',melt:'',k:'',comp:'',use:'',part:'Whole structure',cost:'',err:null,ok:''};
+const escA=v=>String(v==null?'':v).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');
+function userMatForm(){const F=userForm,bad=f=>F.err&&F.err.field===f?' class="bad" aria-invalid="true" aria-describedby="um-err"':'',ferr=f=>F.err&&F.err.field===f?'<small class="ferr" id="um-err" role="alert">'+F.err.msg+'</small>':'';
+ const inp=(f,label,ph,hint,mode)=>'<div class="fld"><label for="um-'+f+'">'+label+'</label><input id="um-'+f+'" data-um="'+f+'" type="text"'+(mode?' inputmode="'+mode+'"':'')+' value="'+escA(F[f])+'" placeholder="'+ph+'" autocomplete="off"'+bad(f)+'>'+ferr(f)+(hint?'<small>'+hint+'</small>':'')+'</div>';
+ return '<h4>Add your own material</h4><p class="note">Enter the data sheet values for a material you want to test. It is checked against your design like the built-in ones.</p>'
+  +'<div class="um">'
+  +inp('name','Material name','e.g. Ti-6Al-4V','')
+  +'<div class="row2">'+inp('rho','Density (g/cm³)','e.g. 4.43','Aluminium is 2.7.','decimal')+inp('ys','Yield strength (MPa)','e.g. 880','Aluminium is about 250.','decimal')+'</div>'
+  +'<div class="row2">'+inp('melt','Melting range','e.g. 1604-1660 C','In °C.')+inp('k','Thermal conductivity (W/m·K)','e.g. 6.7','Aluminium is about 120.','decimal')+'</div>'
+  +inp('comp','Composition','e.g. Ti 90, Al 6, V 4','Shares in percent, separated by commas.')
+  +'<div class="fld"><label for="um-use">Where it is used</label><input id="um-use" data-um="use" list="um-uses" type="text" value="'+escA(F.use)+'" placeholder="e.g. Crew capsule shell" autocomplete="off"'+bad('use')+'><datalist id="um-uses">'+USES.map(u=>'<option value="'+escA(u.use)+'">').join('')+'</datalist>'+ferr('use')+'</div>'
+  +'<div class="fld"><label for="um-part">Rocket attachment</label><select id="um-part" data-um="part"'+bad('part')+'>'+UM_PARTS.map(n=>'<option'+(n===F.part?' selected':'')+'>'+escA(n)+'</option>').join('')+'</select>'+ferr('part')+'<small>The part it goes on. The simulator uses one structure material for the whole rocket.</small></div>'
+  +inp('cost','Cost compared with aluminium (optional)','blank = 1','Times aluminium, 0.3 to 4. Build time follows it.','decimal')
+  +(F.ok?'<p class="fine" role="status">Added <b>'+escA(F.ok)+'</b> and selected it as the structure material. Change any value and press the button again to update it.</p>':'')
+  +'<button class="btn pri" data-um-submit="1">'+(MATS.user?'Update and use this material':'Add and use this material')+'</button>'
+  +'<p class="fine">Density, yield strength and melting point set mass, load limit and heat tolerance. Conductivity, composition, use and attachment are recorded with the material and shown on its card.</p></div>';}
+function submitUserMat(){const r=userMaterial(userForm);
+ if(r.error){userForm.err=r.error;userForm.ok='';renderPeek(true);const el=document.getElementById('um-'+r.error.field);if(el){el.focus();el.scrollIntoView({block:'center'});}return;}
+ userForm.err=null;userForm.ok=r.mat.n;cache.clear();
+ if(build.mat==='user')renderAll();else setMat('user');
+ renderPeek(true);const c=document.getElementById('mat-user');if(c)c.scrollIntoView({block:'center',behavior:'smooth'});}let pkStep=0;
 function parseDest(t){t=(t||'').toLowerCase();return /geo|gto|stationary|35/.test(t)?'gto':/sun|sso|polar/.test(t)?'sso':/moon|lunar/.test(t)?'moon':/mars/.test(t)?'mars':'leo';}
 function parsePurp(t){t=(t||'').toLowerCase();return /weather|climate|forecast|storm|monsoon/.test(t)?'weather':/comm|tv|internet|broadcast|telecom/.test(t)?'comms':/earth|imag|survey|map|agri|ocean/.test(t)?'earth':/crew|human|astronaut|passenger/.test(t)?'crew':/nav|gps|position/.test(t)?'nav':/science|astro|telescope|research|space/.test(t)?'science':t.trim()?'tech':null;}
 const MCOL={'Aluminium':'#9fb3c8','Iron':'#d5dce5','Chromium':'#7fb6c9','Nickel':'#b8c2a6','Titanium':'#7a8496','Carbon fibre':'#4a5262','Epoxy resin':'#c28f5a','Copper':'#d98b5f','Lithium':'#c084fc','Silicon':'#e0c870','Vanadium':'#86efac','Ceramic':'#e0a06a','Stainless steel':'#d5dce5','Magnesium':'#fca5a5'};
@@ -681,7 +703,7 @@ const colOf=n=>MCOL[n]||'#64748b';
 const VT={yes:'Suits',maybe:'Maybe',no:'Poor fit'};
 const fmt=n=>Math.round(n).toLocaleString('en-US');
 function plan(){return recommend({dest:parseDest(mission.dest),purp:parsePurp(mission.purp),payload:mission.payload,budget:build.budget});}
-function parseMat(t){t=(t||'').toLowerCase();return /lith/.test(t)?'al-lithium':/custom|blend|mix/.test(t)?'custom':/steel|iron/.test(t)?'steel':/titan/.test(t)?'titanium':/carbon|compos|cfrp|fib/.test(t)?'cfrp':/print|3d|additive/.test(t)?'printed':/reclaim|scrap|recycl|reuse/.test(t)?'reclaimed':/alum/.test(t)?'al-standard':null;}
+function parseMat(t){t=(t||'').toLowerCase();if(MATS.user&&t.trim()&&t.indexOf(MATS.user.n.toLowerCase())>=0)return 'user';return /lith/.test(t)?'al-lithium':/custom|blend|mix/.test(t)?'custom':/steel|iron/.test(t)?'steel':/titan/.test(t)?'titanium':/carbon|compos|cfrp|fib/.test(t)?'cfrp':/print|3d|additive/.test(t)?'printed':/reclaim|scrap|recycl|reuse/.test(t)?'reclaimed':/alum/.test(t)?'al-standard':null;}
 function setBudget(v){build.budget=clamp(Math.round(v),1e6,500e6);cache.clear();renderAll();}
 function refPhotos(){const P=$('#ref');if(P&&!P.querySelector('img')&&IM.length){IM.forEach(b=>{const i=new Image();i.alt='Real launch photograph';i.src='data:image/jpeg;base64,'+b;P.insertBefore(i,P.firstChild);});}}
 function pkPhotos(){const P=$('.pk-ph');if(P&&!P.querySelector('img')&&IM.length){IM.forEach(b=>{const i=new Image();i.alt='';i.src='data:image/jpeg;base64,'+b;P.insertBefore(i,P.firstChild);});}}
@@ -693,8 +715,8 @@ function pkAct(a){const P=$('#peek');refPhotos();
  if(typeof a==='string'&&a.indexOf('step')===0){pkStep=+a.slice(4);renderPeek();}}
 function compBar(c){return '<div class="cbar" role="img" aria-label="Composition">'+c.map(x=>'<i style="width:'+x[1]+'%;background:'+colOf(x[0])+'"></i>').join('')+'</div><div class="cl">'+c.map(x=>'<span><b style="color:'+colOf(x[0])+'">●</b> '+x[0]+' '+x[1]+'%</span>').join('')+'</div>';}
 function propRows(k){const p=PROPS[k];if(!p){const m=MATS[k];return '<p class="note">'+(m.note||'')+'</p>';}
- return '<div class="tbw"><table class="tb"><tr><th>Density</th><td>'+p.rho+' g/cm³</td></tr><tr><th>Yield strength</th><td>'+p.ys+' MPa</td></tr><tr><th>Melting range</th><td>'+p.melt+'</td></tr><tr><th>Thermal conductivity</th><td>'+p.k+' W/m·K</td></tr><tr><th>Composition</th><td>'+p.alloy+'</td></tr></table></div><p class="note">'+p.why+'</p>';}
-function renderPeek(){if($('#peek').hidden)return;
+ return '<div class="tbw"><table class="tb"><tr><th>Density</th><td>'+p.rho+' g/cm³</td></tr><tr><th>Yield strength</th><td>'+p.ys+' MPa</td></tr><tr><th>Melting range</th><td>'+p.melt+'</td></tr><tr><th>Thermal conductivity</th><td>'+p.k+' W/m·K</td></tr><tr><th>Composition</th><td>'+p.alloy+'</td></tr>'+(MATS[k]&&MATS[k].user?'<tr><th>Where it is used</th><td>'+MATS[k].use+'</td></tr><tr><th>Rocket attachment</th><td>'+MATS[k].part+'</td></tr>':'')+'</table></div><p class="note">'+p.why+'</p>';}
+function renderPeek(keep){if($('#peek').hidden)return;const top=$('#pkBody').scrollTop;
  $('#pkSteps').innerHTML=STEPS.map((s,i)=>'<button data-pk="step'+i+'" aria-current="'+(i===pkStep)+'" class="'+(i<pkStep?'done':'')+'">'+(i+1)+' '+s+'</button>').join('');
  $('#pkS').textContent='Step '+(pkStep+1)+' of '+STEPS.length+'. All rockets launch from Earth.';
  $('#pkBack').disabled=pkStep===0;$('#pkNext').textContent=pkStep===STEPS.length-1?'Start building':'Next';
@@ -714,7 +736,8 @@ function renderPeek(){if($('#peek').hidden)return;
   const sel=build.mat,P=PURPS[parsePurp(mission.purp)];
   h+='<div class="fld"><label for="f-mat">Structure material</label><input id="f-mat" data-f="mat" type="text" value="'+(MATS[sel].n||sel)+'" placeholder="e.g. titanium, carbon fibre, custom" autocomplete="off"><small>Read as <b>'+(MATS[sel].n||sel)+'</b>. Type any material below. The cards test each one against your design.</small></div>';
   h+=Object.keys(MATS).map(k=>{const m=MATS[k],r=suitability(k,build);
-   return '<div class="opt" role="group"><b>'+(m.n||k)+'<span class="vd '+r.verdict+'">'+VT[r.verdict]+'</span>'+(P&&P.mat===k?'<span class="vd yes">Best for purpose</span>':'')+'</b>'+compBar(m.comp||[])+'<div class="cl"><span>Mass x'+m.m.toFixed(2)+'</span><span>Cost x'+m.c.toFixed(2)+'</span><span>Time x'+m.t.toFixed(2)+'</span><span>Strength x'+m.s.toFixed(2)+'</span><span>Heat x'+m.h.toFixed(2)+'</span></div>'+propRows(k)+'<ul class="rs">'+r.reasons.map(x=>'<li class="'+x.k+'">'+x.t+'</li>').join('')+'</ul></div>';}).join('');
+   return '<div class="opt" id="mat-'+k+'" role="group"><b>'+(m.n||k)+'<span class="vd '+r.verdict+'">'+VT[r.verdict]+'</span>'+(P&&P.mat===k?'<span class="vd yes">Best for purpose</span>':'')+'</b>'+compBar(m.comp||[])+'<div class="cl"><span>Mass x'+m.m.toFixed(2)+'</span><span>Cost x'+m.c.toFixed(2)+'</span><span>Time x'+m.t.toFixed(2)+'</span><span>Strength x'+m.s.toFixed(2)+'</span><span>Heat x'+m.h.toFixed(2)+'</span></div>'+propRows(k)+'<ul class="rs">'+r.reasons.map(x=>'<li class="'+x.k+'">'+x.t+'</li>').join('')+'</ul></div>';}).join('');
+  h+=userMatForm();
   h+='<h4>Custom blend</h4><p class="note">Type a share for each ingredient. Totals are scaled to 100%.</p>'+Object.keys(CONST).map(k=>'<div class="cmrow"><label for="cm-'+k+'">'+CONST[k].n+' %</label><input id="cm-'+k+'" data-cm="'+k+'" type="text" inputmode="decimal" value="'+(build.comp[k]||0)+'"></div>').join('');
   h+='<h4>What to use where</h4>'+USES.map(u=>'<div class="use"><b>'+u.use+'</b><p>'+u.why+'</p><div class="pk">'+u.pick.map(p=>'<span>'+(MATS[p].n||p)+'</span>').join('')+'</div></div>').join('');}
  else{
@@ -728,8 +751,9 @@ function renderPeek(){if($('#peek').hidden)return;
     +'<h4>Best material: '+(MATS[R.mat].n||R.mat)+'</h4><div class="use">'+(P?'<p>'+P.tip+'</p>':'')+propRows(R.mat)+'<div class="pk"><button class="btn pri" data-pkm="'+R.mat+'">Use this material</button></div></div>'
     +(P?'<div class="use"><b>Payload instruments</b><p>'+P.inst+'</p></div>':'')
     +'<p class="fine">Planning estimates from the rocket equation with typical stage structure fractions. The simulator launch checks are stricter.</p>';}}
- B.innerHTML=h;B.scrollTop=0;}
+ B.innerHTML=h;B.scrollTop=keep===true?top:0;}
 function rePeek(){setTimeout(()=>{const ae=document.activeElement,id=ae&&ae.id;renderPeek();if(id){const el=document.getElementById(id);if(el)el.focus();}},0);}
+document.addEventListener('input',e=>{const t=e.target;if(t.dataset&&t.dataset.um&&t.dataset.um in userForm){userForm[t.dataset.um]=t.value;if(userForm.err&&userForm.err.field===t.dataset.um){userForm.err=null;t.classList.remove('bad');t.removeAttribute('aria-invalid');const m=$('#um-err');if(m)m.remove();}}});
 document.addEventListener('change',e=>{const t=e.target;if(!t.dataset)return;
  if(t.dataset.f){const f=t.dataset.f;
   if(f==='budget'){setBudget(numOr(t.value,DEFAULT_BUDGET));}

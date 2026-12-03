@@ -274,6 +274,15 @@ body:has(#peek:not([hidden])) #ref{display:none}
 .fld{display:grid;gap:6px}.fld label{font:600 10px/1 var(--body);letter-spacing:.16em;text-transform:uppercase;color:var(--muted)}
 .fld input{background:rgba(0,0,0,.32);border:1px solid var(--line);border-radius:14px;padding:12px 14px;color:var(--text);font:600 15px/1.2 var(--body);width:100%;min-width:0;transition:border-color .2s,box-shadow .2s}
 .fld input:focus{outline:0;border-color:var(--thrust);box-shadow:0 0 0 3px rgba(255,106,43,.18)}
+.fld select{background:rgba(0,0,0,.32);border:1px solid var(--line);border-radius:14px;padding:12px 14px;color:var(--text);font:500 14px/1.2 var(--body);width:100%;min-width:0;transition:border-color .2s,box-shadow .2s}
+.fld select:focus{outline:0;border-color:var(--thrust);box-shadow:0 0 0 3px rgba(255,106,43,.18)}
+.fld select option{background:var(--surface);color:var(--text)}
+.fld input.bad,.fld select.bad{border-color:var(--bad);box-shadow:0 0 0 3px rgba(255,93,115,.16)}
+.um{display:grid;gap:14px;background:var(--glass2);border:1px solid var(--line);border-radius:18px;padding:16px}
+.um .row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.um .btn{width:100%;min-height:46px}
+@media (max-width:480px){.um .row2{grid-template-columns:1fr}}
+.fld small.ferr{color:var(--bad);font-weight:600}
 .fld small{color:var(--muted);font-size:11.5px}.fld small b{color:var(--thrust2)}
 .chp{display:flex;flex-wrap:wrap;gap:6px}.chp button{background:rgba(255,255,255,.06);border:1px solid var(--line);border-radius:999px;color:var(--text);padding:8px 13px;font:600 12px/1 var(--body);transition:border-color .2s,background .2s}.chp button:hover{border-color:var(--thrust);background:rgba(255,106,43,.1)}
 .kp{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}.kp div{background:var(--glass2);border:1px solid var(--line);border-radius:16px;padding:12px}.kp small{display:block;color:var(--muted);font:600 9.5px/1 var(--body);letter-spacing:.14em;text-transform:uppercase}.kp b{display:block;font:500 21px/1.2 var(--mono);letter-spacing:-.03em;margin-top:7px}.kp em{font-style:normal;font-size:11px;color:var(--muted)}
@@ -461,6 +470,42 @@ const DESTS={leo:{n:'Low Earth orbit',dv:9.4,alt:'400 km',note:'Fastest and chea
 const PURPS={weather:{n:'Weather prediction',pl:1400,kw:3.2,inst:'Multispectral imager, infrared sounder, radiometer',dest:'gto',mat:'al-lithium',tip:'Needs steady power and a stable platform. Geostationary gives a constant view.'},comms:{n:'Communications',pl:3500,kw:8,inst:'Transponders, large solar arrays, antennas',dest:'gto',mat:'al-lithium',tip:'Large solar arrays and long life. Mass is high.'},earth:{n:'Earth observation',pl:900,kw:2,inst:'High-resolution camera, radar, spectrometer',dest:'sso',mat:'cfrp',tip:'Stiff, light structure keeps the camera steady.'},science:{n:'Space science',pl:600,kw:1.5,inst:'Telescope, spectrometer, particle detector',dest:'leo',mat:'cfrp',tip:'Cleanest and lightest build. Pointing accuracy matters most.'},crew:{n:'Crew transport',pl:4000,kw:6,inst:'Capsule, life support, abort system',dest:'leo',mat:'titanium',tip:'Strength, heat tolerance and safety come before cost.'},nav:{n:'Navigation',pl:1000,kw:2.5,inst:'Atomic clocks, signal transmitters',dest:'leo',mat:'al-lithium',tip:'Precise clocks need thermal stability.'},tech:{n:'Technology demo',pl:300,kw:.8,inst:'Test payload, basic telemetry',dest:'leo',mat:'printed',tip:'Cheap and quick. Accept lower margins.'}};
 const FUELS={kerolox:{n:'Kerosene + liquid oxygen',isp:311,rho:1.03,cost:.8,form:'RP-1 (C12H26 average) with O2, ratio about 2.6 to 1',burn:'C12H26 + 18.5 O2 gives 12 CO2 + 13 H2O',temp:'LOX boils at -183 C. RP-1 stays liquid at room temperature.',note:'Dense, storable, balanced. Best all-round first stage.'},lh2:{n:'Liquid hydrogen + liquid oxygen',isp:450,rho:.36,cost:3.2,form:'H2 with O2, ratio about 5.5 to 1',burn:'2 H2 + O2 gives 2 H2O',temp:'LH2 boils at -253 C. Needs heavy insulated tanks.',note:'Best efficiency. Low density means big tanks. Good for upper stages.'},solid:{n:'Solid composite (APCP)',isp:265,rho:1.75,cost:.5,form:'Ammonium perchlorate 69%, aluminium powder 18%, HTPB binder 12%, additives 1%',burn:'Aluminium and ammonium perchlorate burn to Al2O3, N2, HCl and H2O',temp:'Stable at room temperature. Cannot be shut down.',note:'Simple, cheap and strong kick. Best for strap-on boosters.'},hybrid:{n:'Hybrid (HTPB + N2O)',isp:280,rho:1.1,cost:.7,form:'HTPB solid fuel with nitrous oxide oxidiser',burn:'HTPB burns in N2O to give CO2, H2O and N2',temp:'N2O stored as liquid under pressure at 20 C.',note:'Safer and throttleable. Moderate performance.'}};
 const PROPS={'al-standard':{rho:2.84,ys:250,melt:'543-643 C',k:120,alloy:'Al 2219: Al 93.0, Cu 6.3, Mn 0.3, Zr 0.2, V 0.1',why:'Weldable and well understood. Keeps strength at cryogenic temperatures.'},'al-lithium':{rho:2.71,ys:560,melt:'540-650 C',k:100,alloy:'Al-Li 2195: Al 94.1, Cu 4.0, Li 1.0, Mg 0.4, Ag 0.4',why:'Lithium lowers density and raises stiffness, saving tank mass.'},steel:{rho:7.9,ys:500,melt:'1400-1450 C',k:16,alloy:'Stainless 304L: Fe 71, Cr 18, Ni 9, Mn 2',why:'Strong at both cryogenic and very hot temperatures. Cheap but dense.'},titanium:{rho:4.43,ys:880,melt:'1604-1660 C',k:6.7,alloy:'Ti-6Al-4V: Ti 90, Al 6, V 4',why:'Highest strength to weight among metals. Low conductivity protects hot sections.'},cfrp:{rho:1.6,ys:1500,melt:'Resin softens at about 180 C',k:6,alloy:'Carbon fibre 60, epoxy resin 38, fillers 2',why:'Very stiff and light. Cannot take direct engine heat.'},printed:{rho:2.67,ys:230,melt:'570-590 C',k:130,alloy:'AlSi10Mg: Al 89.6, Si 10, Mg 0.4',why:'Complex parts printed in one piece, cutting assembly time.'},reclaimed:{rho:2.7,ys:200,melt:'580-650 C',k:150,alloy:'Mixed 6xxx aluminium scrap: Al 92, Si 3, Mg 2, Fe 2, other 1',why:'Cheapest, lowest quality control. Fine for test articles.'}};
+/* ---------- user-defined material (entered in Mission setup) ----------
+   Density, yield strength and melting point are mapped onto the same multipliers the built-in materials use
+   (mass, load limit, heat tolerance), relative to Al 2219 (2.84 g/cm3, 250 MPa, 643 C). Cost is entered, build time follows it.
+   Conductivity, composition, use and attachment are recorded and shown, not scored. */
+function cleanText(s,max){return String(s==null?'':s).replace(/[<>"'`&\\]/g,'').replace(/\s+/g,' ').trim().slice(0,max);}
+function readNum(v){const x=parseFloat(String(v==null?'':v).replace(/,/g,'').trim());return isFinite(x)?x:NaN;}
+function parseMeltC(t){const s=String(t||'');const n=(s.match(/\d+(?:\.\d+)?/g)||[]).map(Number);if(!n.length)return null;
+ const K=/\bK\b/.test(s)&&!/\bC\b/i.test(s),F=/\bF\b/.test(s)&&!K;return n.map(x=>K?x-273.15:F?(x-32)*5/9:x);}
+function parseComp(t){const toks=String(t||'').split(/[,;\n]+/).map(x=>x.trim()).filter(Boolean),out=[];
+ for(const k of toks){let m=k.match(/^(.*?)[\s:=]*(\d+(?:\.\d+)?)\s*%?$/),nm,v;
+  if(m&&m[1]){nm=m[1];v=+m[2];}else{m=k.match(/^(\d+(?:\.\d+)?)\s*%?\s*(.+)$/);if(!m)return null;v=+m[1];nm=m[2];}
+  nm=cleanText(nm,24);if(!nm||!(v>0)||v>100)return null;out.push([nm,v]);}
+ if(!out.length)return null;const tot=out.reduce((a,x)=>a+x[1],0);if(tot<90||tot>110)return null;
+ return out.map(x=>[x[0],Math.round(1000*x[1]/tot)/10]);}
+const UM_PARTS=PARTS.map(p=>p.name).concat(['Whole structure']);
+function validateUserMaterial(s){s=s||{};
+ if(cleanText(s.name,40).length<2)return {field:'name',msg:'Enter a material name, at least 2 characters.'};
+ const rho=readNum(s.rho);if(!(rho>=.1&&rho<=25))return {field:'rho',msg:'Density must be a number from 0.1 to 25 g/cm³. Aluminium is about 2.7.'};
+ const ys=readNum(s.ys);if(!(ys>=10&&ys<=5000))return {field:'ys',msg:'Yield strength must be a number from 10 to 5000 MPa. Aluminium is about 250.'};
+ const mt=parseMeltC(s.melt),T=mt?Math.max.apply(null,mt):NaN;if(!(T>=100&&T<=4500))return {field:'melt',msg:'Enter a melting range between 100 and 4500 °C, for example 540-650 C or 1660 C.'};
+ const k=readNum(s.k);if(!(k>=.05&&k<=500))return {field:'k',msg:'Thermal conductivity must be a number from 0.05 to 500 W/m·K. Aluminium is about 120.'};
+ if(cleanText(s.comp,160).length<2)return {field:'comp',msg:'Describe the composition, for example Al 93, Cu 6.3, Mn 0.3.'};
+ if(cleanText(s.use,80).length<2)return {field:'use',msg:'Say where it is used, for example Primary structure and tanks.'};
+ if(UM_PARTS.indexOf(s.part)<0)return {field:'part',msg:'Pick the rocket attachment it is used on.'};
+ if(String(s.cost==null?'':s.cost).trim()!==''){const c=readNum(s.cost);if(!(c>=.3&&c<=4))return {field:'cost',msg:'Relative cost must be from 0.3 to 4 times aluminium, or leave it blank for 1.'};}
+ return null;}
+function userMaterial(s){const err=validateUserMaterial(s);if(err)return {error:err};
+ const cl=(v,a,b)=>Math.max(a,Math.min(b,v)),r2=v=>Math.round(v*100)/100;
+ const rho=readNum(s.rho),ys=readNum(s.ys),k=readNum(s.k),T=Math.max.apply(null,parseMeltC(s.melt));
+ const cost=String(s.cost==null?'':s.cost).trim()===''?1:readNum(s.cost);
+ const name=cleanText(s.name,40),use=cleanText(s.use,80),part=s.part,compText=cleanText(s.comp,160),meltText=cleanText(s.melt,40);
+ const c=r2(cl(cost,.3,4));
+ const m={n:name,m:r2(cl(Math.pow(rho/2.84,.3)*Math.pow(250/ys,.12),.5,1.8)),c:c,t:r2(cl(.55+.45*c,.5,2)),s:r2(cl(Math.pow(ys/250,.35),.5,2)),h:r2(cl(Math.pow(T/640,.65),.4,3.2)),
+  note:'Your material. Used for '+use+' on '+part+'.',comp:parseComp(compText)||[[compText.slice(0,40),100]],user:true,use:use,part:part};
+ MATS.user=m;PROPS.user={rho:rho,ys:ys,melt:meltText,k:k,alloy:compText,why:'Entered by you for '+use+' on '+part+'. Mass, load limit and heat tolerance are derived from density, yield strength and melting point.'};
+ return {key:'user',mat:m};}
 function numOr(v,d){v=parseFloat(String(v).replace(/[^0-9.]/g,''));return isFinite(v)&&v>0?v:d;}
 function recommend(m){
  const D=DESTS[m.dest]||DESTS.leo,P=PURPS[m.purp]||null;
@@ -605,7 +650,7 @@ const EXAMPLES={
  B:{name:'B · Clean orbit',counts:{camera:1,'solar-wing':1,'booster-side':1},mat:'al-standard',crew:4},
  C:{name:'C · Heavy hauler',counts:{'booster-heavy':2,radar:1,spectrometer:1,'solar-wing':1,rtg:1},mat:'al-standard',crew:4}
 };
-if(typeof module!=='undefined') module.exports={recommend,DESTS,PURPS,FUELS,PROPS,suitability,blend,setCustom,USES,WORLD_TIP,CONST,DEF_COMP,DEFAULT_BUDGET,WORLDS,improve,neighbors,evalBuild,runHeadless,advise,EXAMPLES,MATS,PARTS,efficiency,failures,newFlight,stepFlight};
+if(typeof module!=='undefined') module.exports={recommend,DESTS,PURPS,FUELS,PROPS,suitability,blend,setCustom,USES,WORLD_TIP,CONST,DEF_COMP,DEFAULT_BUDGET,WORLDS,improve,neighbors,evalBuild,runHeadless,advise,EXAMPLES,MATS,userMaterial,validateUserMaterial,PARTS,efficiency,failures,newFlight,stepFlight};
 
 </script>
 <script>
@@ -1232,6 +1277,7 @@ function bayOpen(){return !$('#app').classList.contains('bay-closed');}
 document.addEventListener('click',e=>{
  const t=e.target.closest('button,[data-tab]');if(!t)return;
  if(t.dataset.bay){setBay(t.dataset.bay==='toggle'?!bayOpen():t.dataset.bay==='open');return;}
+ if(t.dataset.umSubmit!==undefined){submitUserMat();return;}
  if(t.dataset.pk){pkAct(t.dataset.pk);return;}
  if(t.dataset.pkd){mission.dest=DESTS[t.dataset.pkd].n.toLowerCase();renderPeek();return;}
  if(t.dataset.pkp){const P=PURPS[t.dataset.pkp];mission.purp=P.n.toLowerCase();mission.dest=DESTS[P.dest].n.toLowerCase();renderPeek();return;}
@@ -1284,7 +1330,28 @@ document.addEventListener('keydown',e=>{if(e.target.matches&&e.target.matches('i
 /* ---------- mission setup side peek ---------- */
 build.world='earth';
 const mission={name:'Aurora-1',dest:'low earth orbit',purp:'',payload:''};
-const STEPS=['Mission','Limits','Materials','Plan'];let pkStep=0;
+const STEPS=['Mission','Limits','Materials','Plan'];
+const userForm={name:'',rho:'',ys:'',melt:'',k:'',comp:'',use:'',part:'Whole structure',cost:'',err:null,ok:''};
+const escA=v=>String(v==null?'':v).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');
+function userMatForm(){const F=userForm,bad=f=>F.err&&F.err.field===f?' class="bad" aria-invalid="true" aria-describedby="um-err"':'',ferr=f=>F.err&&F.err.field===f?'<small class="ferr" id="um-err" role="alert">'+F.err.msg+'</small>':'';
+ const inp=(f,label,ph,hint,mode)=>'<div class="fld"><label for="um-'+f+'">'+label+'</label><input id="um-'+f+'" data-um="'+f+'" type="text"'+(mode?' inputmode="'+mode+'"':'')+' value="'+escA(F[f])+'" placeholder="'+ph+'" autocomplete="off"'+bad(f)+'>'+ferr(f)+(hint?'<small>'+hint+'</small>':'')+'</div>';
+ return '<h4>Add your own material</h4><p class="note">Enter the data sheet values for a material you want to test. It is checked against your design like the built-in ones.</p>'
+  +'<div class="um">'
+  +inp('name','Material name','e.g. Ti-6Al-4V','')
+  +'<div class="row2">'+inp('rho','Density (g/cm³)','e.g. 4.43','Aluminium is 2.7.','decimal')+inp('ys','Yield strength (MPa)','e.g. 880','Aluminium is about 250.','decimal')+'</div>'
+  +'<div class="row2">'+inp('melt','Melting range','e.g. 1604-1660 C','In °C.')+inp('k','Thermal conductivity (W/m·K)','e.g. 6.7','Aluminium is about 120.','decimal')+'</div>'
+  +inp('comp','Composition','e.g. Ti 90, Al 6, V 4','Shares in percent, separated by commas.')
+  +'<div class="fld"><label for="um-use">Where it is used</label><input id="um-use" data-um="use" list="um-uses" type="text" value="'+escA(F.use)+'" placeholder="e.g. Crew capsule shell" autocomplete="off"'+bad('use')+'><datalist id="um-uses">'+USES.map(u=>'<option value="'+escA(u.use)+'">').join('')+'</datalist>'+ferr('use')+'</div>'
+  +'<div class="fld"><label for="um-part">Rocket attachment</label><select id="um-part" data-um="part"'+bad('part')+'>'+UM_PARTS.map(n=>'<option'+(n===F.part?' selected':'')+'>'+escA(n)+'</option>').join('')+'</select>'+ferr('part')+'<small>The part it goes on. The simulator uses one structure material for the whole rocket.</small></div>'
+  +inp('cost','Cost compared with aluminium (optional)','blank = 1','Times aluminium, 0.3 to 4. Build time follows it.','decimal')
+  +(F.ok?'<p class="fine" role="status">Added <b>'+escA(F.ok)+'</b> and selected it as the structure material. Change any value and press the button again to update it.</p>':'')
+  +'<button class="btn pri" data-um-submit="1">'+(MATS.user?'Update and use this material':'Add and use this material')+'</button>'
+  +'<p class="fine">Density, yield strength and melting point set mass, load limit and heat tolerance. Conductivity, composition, use and attachment are recorded with the material and shown on its card.</p></div>';}
+function submitUserMat(){const r=userMaterial(userForm);
+ if(r.error){userForm.err=r.error;userForm.ok='';renderPeek(true);const el=document.getElementById('um-'+r.error.field);if(el){el.focus();el.scrollIntoView({block:'center'});}return;}
+ userForm.err=null;userForm.ok=r.mat.n;cache.clear();
+ if(build.mat==='user')renderAll();else setMat('user');
+ renderPeek(true);const c=document.getElementById('mat-user');if(c)c.scrollIntoView({block:'center',behavior:'smooth'});}let pkStep=0;
 function parseDest(t){t=(t||'').toLowerCase();return /geo|gto|stationary|35/.test(t)?'gto':/sun|sso|polar/.test(t)?'sso':/moon|lunar/.test(t)?'moon':/mars/.test(t)?'mars':'leo';}
 function parsePurp(t){t=(t||'').toLowerCase();return /weather|climate|forecast|storm|monsoon/.test(t)?'weather':/comm|tv|internet|broadcast|telecom/.test(t)?'comms':/earth|imag|survey|map|agri|ocean/.test(t)?'earth':/crew|human|astronaut|passenger/.test(t)?'crew':/nav|gps|position/.test(t)?'nav':/science|astro|telescope|research|space/.test(t)?'science':t.trim()?'tech':null;}
 const MCOL={'Aluminium':'#9fb3c8','Iron':'#d5dce5','Chromium':'#7fb6c9','Nickel':'#b8c2a6','Titanium':'#7a8496','Carbon fibre':'#4a5262','Epoxy resin':'#c28f5a','Copper':'#d98b5f','Lithium':'#c084fc','Silicon':'#e0c870','Vanadium':'#86efac','Ceramic':'#e0a06a','Stainless steel':'#d5dce5','Magnesium':'#fca5a5'};
@@ -1292,7 +1359,7 @@ const colOf=n=>MCOL[n]||'#64748b';
 const VT={yes:'Suits',maybe:'Maybe',no:'Poor fit'};
 const fmt=n=>Math.round(n).toLocaleString('en-US');
 function plan(){return recommend({dest:parseDest(mission.dest),purp:parsePurp(mission.purp),payload:mission.payload,budget:build.budget});}
-function parseMat(t){t=(t||'').toLowerCase();return /lith/.test(t)?'al-lithium':/custom|blend|mix/.test(t)?'custom':/steel|iron/.test(t)?'steel':/titan/.test(t)?'titanium':/carbon|compos|cfrp|fib/.test(t)?'cfrp':/print|3d|additive/.test(t)?'printed':/reclaim|scrap|recycl|reuse/.test(t)?'reclaimed':/alum/.test(t)?'al-standard':null;}
+function parseMat(t){t=(t||'').toLowerCase();if(MATS.user&&t.trim()&&t.indexOf(MATS.user.n.toLowerCase())>=0)return 'user';return /lith/.test(t)?'al-lithium':/custom|blend|mix/.test(t)?'custom':/steel|iron/.test(t)?'steel':/titan/.test(t)?'titanium':/carbon|compos|cfrp|fib/.test(t)?'cfrp':/print|3d|additive/.test(t)?'printed':/reclaim|scrap|recycl|reuse/.test(t)?'reclaimed':/alum/.test(t)?'al-standard':null;}
 function setBudget(v){build.budget=clamp(Math.round(v),1e6,500e6);cache.clear();renderAll();}
 function refPhotos(){const P=$('#ref');if(P&&!P.querySelector('img')&&IM.length){IM.forEach(b=>{const i=new Image();i.alt='Real launch photograph';i.src='data:image/jpeg;base64,'+b;P.insertBefore(i,P.firstChild);});}}
 function pkPhotos(){const P=$('.pk-ph');if(P&&!P.querySelector('img')&&IM.length){IM.forEach(b=>{const i=new Image();i.alt='';i.src='data:image/jpeg;base64,'+b;P.insertBefore(i,P.firstChild);});}}
@@ -1304,8 +1371,8 @@ function pkAct(a){const P=$('#peek');refPhotos();
  if(typeof a==='string'&&a.indexOf('step')===0){pkStep=+a.slice(4);renderPeek();}}
 function compBar(c){return '<div class="cbar" role="img" aria-label="Composition">'+c.map(x=>'<i style="width:'+x[1]+'%;background:'+colOf(x[0])+'"></i>').join('')+'</div><div class="cl">'+c.map(x=>'<span><b style="color:'+colOf(x[0])+'">●</b> '+x[0]+' '+x[1]+'%</span>').join('')+'</div>';}
 function propRows(k){const p=PROPS[k];if(!p){const m=MATS[k];return '<p class="note">'+(m.note||'')+'</p>';}
- return '<div class="tbw"><table class="tb"><tr><th>Density</th><td>'+p.rho+' g/cm³</td></tr><tr><th>Yield strength</th><td>'+p.ys+' MPa</td></tr><tr><th>Melting range</th><td>'+p.melt+'</td></tr><tr><th>Thermal conductivity</th><td>'+p.k+' W/m·K</td></tr><tr><th>Composition</th><td>'+p.alloy+'</td></tr></table></div><p class="note">'+p.why+'</p>';}
-function renderPeek(){if($('#peek').hidden)return;
+ return '<div class="tbw"><table class="tb"><tr><th>Density</th><td>'+p.rho+' g/cm³</td></tr><tr><th>Yield strength</th><td>'+p.ys+' MPa</td></tr><tr><th>Melting range</th><td>'+p.melt+'</td></tr><tr><th>Thermal conductivity</th><td>'+p.k+' W/m·K</td></tr><tr><th>Composition</th><td>'+p.alloy+'</td></tr>'+(MATS[k]&&MATS[k].user?'<tr><th>Where it is used</th><td>'+MATS[k].use+'</td></tr><tr><th>Rocket attachment</th><td>'+MATS[k].part+'</td></tr>':'')+'</table></div><p class="note">'+p.why+'</p>';}
+function renderPeek(keep){if($('#peek').hidden)return;const top=$('#pkBody').scrollTop;
  $('#pkSteps').innerHTML=STEPS.map((s,i)=>'<button data-pk="step'+i+'" aria-current="'+(i===pkStep)+'" class="'+(i<pkStep?'done':'')+'">'+(i+1)+' '+s+'</button>').join('');
  $('#pkS').textContent='Step '+(pkStep+1)+' of '+STEPS.length+'. All rockets launch from Earth.';
  $('#pkBack').disabled=pkStep===0;$('#pkNext').textContent=pkStep===STEPS.length-1?'Start building':'Next';
@@ -1325,7 +1392,8 @@ function renderPeek(){if($('#peek').hidden)return;
   const sel=build.mat,P=PURPS[parsePurp(mission.purp)];
   h+='<div class="fld"><label for="f-mat">Structure material</label><input id="f-mat" data-f="mat" type="text" value="'+(MATS[sel].n||sel)+'" placeholder="e.g. titanium, carbon fibre, custom" autocomplete="off"><small>Read as <b>'+(MATS[sel].n||sel)+'</b>. Type any material below. The cards test each one against your design.</small></div>';
   h+=Object.keys(MATS).map(k=>{const m=MATS[k],r=suitability(k,build);
-   return '<div class="opt" role="group"><b>'+(m.n||k)+'<span class="vd '+r.verdict+'">'+VT[r.verdict]+'</span>'+(P&&P.mat===k?'<span class="vd yes">Best for purpose</span>':'')+'</b>'+compBar(m.comp||[])+'<div class="cl"><span>Mass x'+m.m.toFixed(2)+'</span><span>Cost x'+m.c.toFixed(2)+'</span><span>Time x'+m.t.toFixed(2)+'</span><span>Strength x'+m.s.toFixed(2)+'</span><span>Heat x'+m.h.toFixed(2)+'</span></div>'+propRows(k)+'<ul class="rs">'+r.reasons.map(x=>'<li class="'+x.k+'">'+x.t+'</li>').join('')+'</ul></div>';}).join('');
+   return '<div class="opt" id="mat-'+k+'" role="group"><b>'+(m.n||k)+'<span class="vd '+r.verdict+'">'+VT[r.verdict]+'</span>'+(P&&P.mat===k?'<span class="vd yes">Best for purpose</span>':'')+'</b>'+compBar(m.comp||[])+'<div class="cl"><span>Mass x'+m.m.toFixed(2)+'</span><span>Cost x'+m.c.toFixed(2)+'</span><span>Time x'+m.t.toFixed(2)+'</span><span>Strength x'+m.s.toFixed(2)+'</span><span>Heat x'+m.h.toFixed(2)+'</span></div>'+propRows(k)+'<ul class="rs">'+r.reasons.map(x=>'<li class="'+x.k+'">'+x.t+'</li>').join('')+'</ul></div>';}).join('');
+  h+=userMatForm();
   h+='<h4>Custom blend</h4><p class="note">Type a share for each ingredient. Totals are scaled to 100%.</p>'+Object.keys(CONST).map(k=>'<div class="cmrow"><label for="cm-'+k+'">'+CONST[k].n+' %</label><input id="cm-'+k+'" data-cm="'+k+'" type="text" inputmode="decimal" value="'+(build.comp[k]||0)+'"></div>').join('');
   h+='<h4>What to use where</h4>'+USES.map(u=>'<div class="use"><b>'+u.use+'</b><p>'+u.why+'</p><div class="pk">'+u.pick.map(p=>'<span>'+(MATS[p].n||p)+'</span>').join('')+'</div></div>').join('');}
  else{
@@ -1339,8 +1407,9 @@ function renderPeek(){if($('#peek').hidden)return;
     +'<h4>Best material: '+(MATS[R.mat].n||R.mat)+'</h4><div class="use">'+(P?'<p>'+P.tip+'</p>':'')+propRows(R.mat)+'<div class="pk"><button class="btn pri" data-pkm="'+R.mat+'">Use this material</button></div></div>'
     +(P?'<div class="use"><b>Payload instruments</b><p>'+P.inst+'</p></div>':'')
     +'<p class="fine">Planning estimates from the rocket equation with typical stage structure fractions. The simulator launch checks are stricter.</p>';}}
- B.innerHTML=h;B.scrollTop=0;}
+ B.innerHTML=h;B.scrollTop=keep===true?top:0;}
 function rePeek(){setTimeout(()=>{const ae=document.activeElement,id=ae&&ae.id;renderPeek();if(id){const el=document.getElementById(id);if(el)el.focus();}},0);}
+document.addEventListener('input',e=>{const t=e.target;if(t.dataset&&t.dataset.um&&t.dataset.um in userForm){userForm[t.dataset.um]=t.value;if(userForm.err&&userForm.err.field===t.dataset.um){userForm.err=null;t.classList.remove('bad');t.removeAttribute('aria-invalid');const m=$('#um-err');if(m)m.remove();}}});
 document.addEventListener('change',e=>{const t=e.target;if(!t.dataset)return;
  if(t.dataset.f){const f=t.dataset.f;
   if(f==='budget'){setBudget(numOr(t.value,DEFAULT_BUDGET));}
