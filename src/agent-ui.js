@@ -179,7 +179,7 @@
   else if(a==='stop'&&ctl)ctl.abort();
  });
  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#agent').hidden&&!ctl)closePanel();});
- $('#ag-offline').addEventListener('change',meta);
+ $('#ag-offline').addEventListener('change',()=>meta());
  mount();
  window.__ngAgent={open:openPanel,close:closePanel,run};
 })();
