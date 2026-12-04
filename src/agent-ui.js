@@ -67,7 +67,13 @@
   getBudget:()=>B.getBudget(),
   setBudget:v=>B.setBudget(v),
   applyDesign:b=>B.applyDesign(b),
-  launch:()=>B.launchAndWait({speed:6})
+  launch:()=>B.launchAndWait({speed:6}),
+  researchMission:async query=>{
+   const r=await fetch('/api/research',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({query})});
+   let j=null;try{j=await r.json();}catch(e){}
+   if(!r.ok||!j||!j.ok)throw new Error((j&&j.message)|| (j&&j.error)||('olostep_http_'+r.status));
+   return j;
+  }
  };
 
  function setBusy(b){
