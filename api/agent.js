@@ -64,7 +64,7 @@ module.exports = async (req, res) => {
     const think = process.env.NG_LLM_THINKING === '1';
     let r = await call({ chat_template_kwargs: { enable_thinking: think } });
     if (r.status === 400) r = await call({}); // upstream may not accept the template flag
-    if (!r.ok) return res.status(502).json({ error: 'upstream_' + r.status });
+    if (!r.ok) return res.status(502).json({ error: r.status === 401 ? 'upstream_unauthorized' : r.status === 429 ? 'upstream_rate_limited' : 'upstream_' + r.status, upstream_status: r.status });
     const j = await r.json();
     const m = j && j.choices && j.choices[0] && j.choices[0].message;
     if (!m) return res.status(502).json({ error: 'upstream_empty' });

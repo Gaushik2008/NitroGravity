@@ -2,6 +2,13 @@
    Checks design validation, every tool, the offline autopilot on several briefs,
    and the LLM tool-calling loop against a scripted fake model. No network needed. */
 const assert = require('assert');
+// AbortController is only global from Node 15; the test only needs the signal flag.
+if (typeof AbortController === 'undefined') {
+  global.AbortController = class {
+    constructor() { this.signal = { aborted: false }; }
+    abort() { this.signal.aborted = true; }
+  };
+}
 const S = require('../src/sim.js');
 const A = require('../src/agent-core.js');
 

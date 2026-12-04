@@ -223,7 +223,7 @@
       if (name === 'research_mission') {
         const links = res.links || [];
         const titles = links.map(l => l.title).slice(0, 3).join('; ');
-        return { ok: true, text: 'Olostep returned ' + links.length + ' web sources for mission research.' + (titles ? ' Top: ' + titles : ''), chips: links.map(l => chip(l.title.slice(0, 40), true)) };
+        return { ok: true, text: 'Olostep returned ' + links.length + ' web sources for mission research.' + (titles ? ' Top: ' + titles : ''), chips: links.map(l => chip(String(l.title || '').slice(0, 40), true)) };
       }
       if (name === 'get_catalog') return { ok: true, text: 'Read ' + res.parts.length + ' parts, ' + res.materials.length + ' materials and the launch rules.', chips: [] };
       if (name === 'set_budget') return { ok: true, text: 'Budget set to ' + money(res.budget_usd) + '.', chips: [] };
@@ -294,7 +294,8 @@
         emit({ type: 'call', id: c.id, name: c.function.name, args });
         const res = parseErr ? { error: parseErr } : await tools.run(c.function.name, args);
         emit({ type: 'result', id: c.id, name: c.function.name, result: res });
-        messages.push({ role: 'tool', tool_call_id: c.id, content: clip(res) });
+        // Research carries the evidence for every source; give it more room than tool numbers.
+        messages.push({ role: 'tool', tool_call_id: c.id, content: clip(res, c.function.name === 'research_mission' ? 12000 : 6000) });
         if (signal && signal.aborted) { emit({ type: 'aborted' }); return { ok: false, aborted: true, tokens, model }; }
       }
     }

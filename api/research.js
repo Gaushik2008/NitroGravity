@@ -5,7 +5,16 @@ const LIMIT = 30, WINDOW = 10 * 60 * 1000;
 function limited(ip) {
   const now = Date.now(), recent = (hits.get(ip) || []).filter(t => now - t < WINDOW);
   recent.push(now); hits.set(ip, recent);
+  if (hits.size > 1000) for (const [k, v] of hits) if (!v.some(t => now - t < WINDOW)) hits.delete(k);
   return recent.length > LIMIT;
+}
+
+/* Only absolute http(s) URLs are ever returned to the browser. */
+function safeUrl(raw) {
+  try {
+    const u = new URL(String(raw || ''));
+    return u.protocol === 'http:' || u.protocol === 'https:' ? u.href : '';
+  } catch (e) { return ''; }
 }
 
 /* Authoritative space/science domains to prioritize in research. */
@@ -42,17 +51,27 @@ module.exports = async (req, res) => {
         scrape_options: { formats: ['markdown'], timeout: 25, remove_css_selectors: 'default' }
       })
     });
-    if (!upstream.ok) return res.status(502).json({ error: 'olostep_upstream_' + upstream.status });
+    if (!upstream.ok) {
+      const error = upstream.status === 401 || upstream.status === 403 ? 'olostep_unauthorized'
+        : upstream.status === 429 ? 'olostep_rate_limited'
+        : 'olostep_upstream_' + upstream.status;
+      return res.status(502).json({ error, upstream_status: upstream.status });
+    }
     const data = await upstream.json();
     const result = data && data.result ? data.result : {};
     const rawLinks = Array.isArray(result.links) ? result.links : [];
-    const links = rawLinks.slice(0, 5).map(x => ({
-      title: String(x.title || '').slice(0, 240),
-      url: String(x.url || '').slice(0, 1000),
-      description: String(x.description || x.snippet || '').slice(0, 700),
-      content: String(x.markdown_content || x.text_content || '').slice(0, 5000)
-    })).filter(x => /^https?:\/\//i.test(x.url));
-    return res.status(200).json({ ok: true, provider: 'Olostep', search_id: data.id || null, links });
+    const links = rawLinks.slice(0, 5).map(x => {
+      const url = safeUrl(x && x.url);
+      if (!url) return null;
+      const title = String(x.title || '').replace(/\s+/g, ' ').trim().slice(0, 240);
+      return {
+        title: title || new URL(url).hostname.replace(/^www\./, ''),
+        url,
+        description: String(x.description || x.snippet || '').replace(/\s+/g, ' ').trim().slice(0, 700),
+        content: String(x.markdown_content || x.text_content || '').slice(0, 1800)
+      };
+    }).filter(Boolean);
+    return res.status(200).json({ ok: true, provider: 'Olostep', search_id: data.id || null, links, count: links.length });
   } catch (e) {
     return res.status(e && e.name === 'AbortError' ? 504 : 502).json({ error: e && e.name === 'AbortError' ? 'olostep_timeout' : 'olostep_failed' });
   } finally { clearTimeout(timer); }

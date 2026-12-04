@@ -38,16 +38,24 @@
  }
 
  function add(cls,text){const li=el('li',cls,text);trace.appendChild(li);scroll();return li;}
- const fmtArgs=a=>{try{const s=JSON.stringify(a);return s==='{}'?'':s.length>220?s.slice(0,220)+'…':s;}catch(e){return '';}};
+  const fmtArgs=a=>{try{const s=JSON.stringify(a);return s==='{}'?'':s.length>220?s.slice(0,220)+'…':s;}catch(e){return '';}};
  const byId=new Map();
+ // Research links come from a third party: accept absolute http(s) only, never javascript: or data:.
+ function safeUrl(raw){
+  try{const u=new URL(String(raw||''));return u.protocol==='http:'||u.protocol==='https:'?u.href:'';}catch(e){return '';}
+ }
  function renderResearchEvidence(li, result) {
-  if (!result.links || !result.links.length) return;
+  const links=(result.links||[]).map(l=>({title:String(l.title||''),description:String(l.description||''),url:safeUrl(l.url)})).filter(l=>l.url);
+  if (!links.length) return;
   const panel = el('div', 'ag-evidence');
-  panel.innerHTML = '<div class="ag-evidence-hdr"><span class="nm">Research evidence</span><span class="cnt">' + result.links.length + ' sources</span></div>';
+  const hdr = el('div', 'ag-evidence-hdr');
+  hdr.appendChild(el('span', 'nm', 'Research evidence'));
+  hdr.appendChild(el('span', 'cnt', links.length + ' sources'));
+  panel.appendChild(hdr);
   const list = el('div', 'ag-evidence-list');
-  result.links.forEach(link => {
+  links.forEach(link => {
     const item = el('div', 'ag-evidence-item');
-    const title = el('a', 'ag-evidence-title', link.title);
+    const title = el('a', 'ag-evidence-title', link.title || link.url);
     title.href = link.url;
     title.target = '_blank';
     title.rel = 'noopener noreferrer';
@@ -57,13 +65,12 @@
       item.appendChild(desc);
     }
     const meta = el('div', 'ag-evidence-meta');
-    const domain = new URL(link.url).hostname.replace('www.', '');
-    meta.appendChild(el('span', 'ag-evidence-domain', domain));
+    meta.appendChild(el('span', 'ag-evidence-domain', new URL(link.url).hostname.replace(/^www\./, '')));
     list.appendChild(item);
   });
   panel.appendChild(list);
   li.appendChild(panel);
-}
+ }
  function render(tools,e){
   if(e.type==='think'){add('think',e.text);}
   else if(e.type==='call'){
@@ -102,6 +109,8 @@
    return j;
   }
  };
+ // Offline mode must not touch the network: it gets no research tool at all, and says so.
+ const ioFor=()=>$('#ag-offline').checked?Object.assign({},io,{researchMission:null}):io;
 
  function setBusy(b){
   $('#ag-go').disabled=b;$('#ag-stop').hidden=!b;$('#ag-brief').disabled=b;$('#ag-offline').disabled=b;
@@ -118,7 +127,7 @@
   ctl=new AbortController();const signal=ctl.signal;
   trace.textContent='';byId.clear();$('#ag-report').hidden=true;setBusy(true);
   B.showBuild();
-  let engine='LLM',steps=0,tokens=0,model='',finalText='',tools=Core.makeTools(S,io);
+  let engine='LLM',steps=0,tokens=0,model='',finalText='',tools=Core.makeTools(S,ioFor());
   const emitKeep=e=>{if(e.type==='final'){finalText=e.text;return;}if(e.type==='call')steps++;render(tools,e);};
   try{
    const useLLM=!$('#ag-offline').checked&&llmInfo!==false;
@@ -132,7 +141,7 @@
      if(tools.state.launched){finalText='The LLM connection dropped after launch ('+err.message+'). The flight result is above.';}
      else{
       add('sys','LLM unavailable ('+err.message+'). Switching to the local solver.');
-      engine='Local solver';tools=Core.makeTools(S,io);steps=0;
+      engine='Local solver';tools=Core.makeTools(S,ioFor());steps=0;
       await Core.runAutopilot({brief,tools,S,emit:emitKeep,signal,pace:450});
      }
     }

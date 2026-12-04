@@ -6,8 +6,8 @@ Designing a rocket means juggling thrust, mass, power, structure and cost at onc
 
 ## What it does
 1. You type a mission: *"Radar and spectrometer science mission to orbit, budget $1M"*.
-2. **Mission Research Agent** (Olostep) searches authoritative sources (NASA, ESA, ISRO, JAXA, scientific publications) for mission science, target environment, payload requirements.
-3. **Mission Planning Agent** (NVIDIA Nemotron) reads the brief + research, identifies payload, selects instruments, proposes rocket configuration within budget/constraints.
+2. **Research stage** (Olostep) searches authoritative sources (NASA, ESA, ISRO, JAXA, scientific publications) for mission science, target environment and payload requirements.
+3. **Planning stage** (NVIDIA Nemotron) reads the brief + research, identifies payload, selects instruments, proposes a rocket configuration within budget/constraints.
 4. **Rocket Engineering Agent** (Physics Simulator) tests the design in the real physics engine (headless flight, every launch gate: thrust-to-weight >= 1.2, mass <= 5000 kg, net power > 0 kW, structure limit, apogee >= 100 km).
 5. If it fails, it uses a physics-based search tool (`suggest_fixes`), checks candidates, and iterates until all gates pass.
 6. It assembles the final rocket on the pad part by part in 3D (each change is one Undo step).
@@ -15,7 +15,9 @@ Designing a rocket means juggling thrust, mass, power, structure and cost at onc
 
 The agent never "guesses" physics: every number comes from `evaluate_design` or `launch`. Research informs the plan; the simulator is the ground truth.
 
-## Multi-Agent Architecture
+## Architecture: one controller, staged agent roles
+Mission Control AI is a single orchestrated controller (`src/agent-core.js`) running a Nemotron 3 Ultra tool-calling loop through the server-side proxy. Research, planning and engineering are stages of that loop, each backed by its own tool — not four separate models. The panel trace labels every stage, so each claim in the report can be traced to the tool that produced it.
+
 ```
 User Brief
     │
@@ -72,14 +74,17 @@ User Brief
          └──────────────┘
 ```
 
-### Agent Responsibilities
+### Stage Responsibilities
 
-| Agent | Technology | Responsibilities |
-|-------|------------|------------------|
-| Mission Research | Olostep Search API | Web research, source extraction, evidence collection, summarization |
-| Mission Planning | NVIDIA Nemotron 3 Ultra | Mission analysis, payload selection, configuration proposal |
-| Rocket Engineering | Physics Simulator (sim.js) | Design evaluation, failure identification, optimization, validation |
-| Mission Control | Orchestrator (agent-core.js) | Coordination, state tracking, error handling, report generation |
+| Stage | Implementation | Responsibilities |
+|-------|----------------|------------------|
+| Research | Olostep Search API via `api/research.js` | Web search, authoritative-domain filtering, page extraction, evidence with URLs |
+| Planning | NVIDIA Nemotron 3 Ultra via `api/agent.js` | Mission analysis, payload selection, budget and configuration proposal |
+| Engineering | Deterministic JS in `src/sim.js` | Design evaluation, every launch gate, failure identification, fix search |
+| Orchestration | Tool loop in `src/agent-core.js` | Tool dispatch, state tracking, error handling, apply/launch, final report |
+| Offline engine | `runAutopilot` in `src/agent-core.js` | Deterministic solver that drives the same tools when no LLM is reachable |
+
+Only the Planning stage is a language model. Research is an external API plus a server proxy; Engineering is pure physics code; Orchestration is the tool loop that binds them. When the LLM is unavailable (or the panel's offline mode is on) the deterministic solver replaces the controller and the report is labelled "no live research".
 
 ## Olostep Integration
 - **Endpoint:** `POST https://api.olostep.com/v1/searches` (server-side proxy at `/api/research`)
@@ -105,6 +110,8 @@ User Brief
 - `tests/user-material.js` — 22 checks: validation, derived multipliers, simulator acceptance
 - `tests/ui-e2e.js` — Real page in jsdom: full agent run to ORBIT through panel
 
+These suites are offline: the LLM is a scripted fake and the bridge IO is mocked, so they prove agent logic, tool contracts and physics — not a live NVIDIA or Olostep response. Live keys are exercised separately with a real search and a real chat completion.
+
 ## Setup
 Deploy on Vercel. Set `NVIDIA_API_KEY` and `OLOSTEP_API_KEY` in Vercel Environment Variables. Optional `NG_LLM_MODEL` to change the model. The Olostep proxy returns a clear configuration error if its key is missing; the simulator/local solver remains usable.
 
@@ -115,10 +122,10 @@ Deploy on Vercel. Set `NVIDIA_API_KEY` and `OLOSTEP_API_KEY` in Vercel Environme
 - Explain: "This is Mission Control AI — an agent that designs, validates, and flies rockets using real physics simulation and live web research via Olostep."
 
 ### 2. Research Demo (45s)
-- Enter: *"Mars orbiter with spectrometer to study atmospheric composition, budget $1.5M"*
-- Click **Run agent** (leave "local solver only" unchecked if keys configured).
+- Enter: *"Radar and spectrometer science mission to orbit, budget $1M"*
+- Click **Run agent** (leave offline mode unchecked if keys are configured).
 - **Narrate the trace:**
-  - First call: `research_mission` — "Agent queries Olostep for Mars atmospheric science, spectrometer requirements, orbital constraints."
+  - First call: `research_mission` — "Agent queries Olostep for the science objectives, payload requirements and orbital constraints in this brief."
   - **Show evidence panel:** Source titles, URLs, extracted snippets from NASA/ESA pages.
   - Next: `get_catalog`, `set_budget`, `evaluate_design` (red chips = failures).
   - `suggest_fixes` → re-evaluate (green chips = all gates pass).
@@ -130,13 +137,13 @@ Deploy on Vercel. Set `NVIDIA_API_KEY` and `OLOSTEP_API_KEY` in Vercel Environme
 - Press **Undo** in the engineering bay to show every agent change is reversible.
 
 ### 4. Offline Fallback (30s)
-- Tick **Use the local solver only**.
+- Tick **Offline mode** (no LLM, no web research).
 - Run the same brief again.
 - Shows: "Local solver report (no live research)." Same tools, same physics, same result — works without any API keys.
 - Demonstrates graceful degradation: the demo never dead-ends.
 
 ### 5. Stress Test (30s)
-- Try an impossible brief: *"Heavy radar + spectrometer + camera to Mars orbit, budget $500k"*
+- Try an impossible brief: *"radar spectrometer camera science mapper, budget $1M"*
 - Agent honestly reports which constraint blocks it (mass/budget/delta-v).
 - Shows the agent doesn't hallucinate — it uses the physics engine to prove impossibility.
 
@@ -149,6 +156,8 @@ Deploy on Vercel. Set `NVIDIA_API_KEY` and `OLOSTEP_API_KEY` in Vercel Environme
 
 ## Limits (Honest)
 - The agent designs within this simulator's parts catalog; it is not a real-world engineering tool.
+- Mission Control AI always flies an Earth-launch ascent profile (`world: 'earth'`). Destination research informs payload and science context; it does not change the ascent model, so Mars/Moon numbers are not simulated.
+- The mission budget floor is $1M (the simulator's minimum), so a brief asking for less is clamped and reported as such.
 - The rate limit is per serverless instance (best effort). Use a spend cap on the API key.
 - Model behaviour varies; the loop recovers from malformed calls but a weak model may need more steps.
 - Research is advisory only — the physics simulator is the ground truth for all launch decisions.

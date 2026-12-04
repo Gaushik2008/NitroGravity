@@ -13,26 +13,22 @@ Type a mission in plain English. A tool-calling agent designs the rocket, checks
 - No key needed: without an LLM the **local solver** runs the same tools and the same trace.
 - With keys: set `NVIDIA_API_KEY` and `OLOSTEP_API_KEY` on Vercel. Optional `NG_LLM_MODEL` selects the model. Olostep powers the `research_mission` agent tool through a server-side proxy; the browser never receives either key. The local solver remains available if the LLM is unavailable, and reports when live research is not configured.
 
-### Multi-Agent Architecture
-The Mission Control AI implements a clean multi-agent workflow:
+### Agent pipeline
+One Mission Control controller (a Nemotron 3 Ultra tool-calling loop in `agent-core.js`) runs a staged pipeline. Each stage is a distinct tool or tool group, so the on-screen trace shows exactly which stage produced each fact:
 
-1. **Mission Research Agent** (Olostep) — Web research on mission science, target environment, payload requirements. Queries authoritative sources (NASA, ESA, ISRO, JAXA, scientific publications). Returns structured evidence with source titles, URLs, and extracted content.
+1. **Research** — `research_mission` calls the server-side Olostep proxy, restricted to authoritative domains (NASA, ESA, ISRO, JAXA, arXiv, Nature, ...), with each page scraped to markdown. Returns titles, URLs, descriptions and extracts.
+2. **Planning** (Nemotron) — reads the brief plus that evidence and picks instruments, crew, structure and budget.
+3. **Engineering** — `get_catalog`, `evaluate_design` and `suggest_fixes` are deterministic tools over the real simulator: exact part numbers, every launch gate, and a physics-based fix search.
+4. **Assembly and flight** — `apply_design` builds the rocket on the 3D pad one part at a time, then `launch` flies it in the live engine.
+5. **Report** — the controller writes the final report from tool results and cites the Olostep URLs it used.
 
-2. **Mission Planning Agent** (NVIDIA Nemotron) — Understands mission objectives, identifies payload requirements, selects instruments, recommends rocket configuration within budget/constraints.
-
-3. **Rocket Engineering Agent** (Physics Simulator) — Retrieves component catalog, configures rocket, evaluates designs against physics (thrust-to-weight, mass, power, structure, delta-v), identifies failures, optimizes configurations.
-
-4. **Mission Control Agent** (Orchestrator) — Coordinates all agents, tracks execution, handles errors, presents results, produces final mission report.
-
-### Research → Plan → Engineer → Simulate → Launch → Report Workflow
 ```
-User brief → Research Agent (Olostep) → Scientific evidence
-         → Planning Agent (Nemotron) → Mission config + payload
-         → Engineering Agent (Simulator) → Design validation
-         → Physics validation (all gates) → Apply to 3D pad
-         → Launch simulation → Flight report with citations
+User brief → Research (Olostep) → evidence
+         → Planning (Nemotron) → payload + budget
+         → Engineering (sim.js) → all launch gates
+         → Apply to 3D pad → Launch → Flight report with citations
 ```
-Research never bypasses physics validation — the simulator is the ground truth.
+Without an LLM key the same stages run under the deterministic local solver (`runAutopilot`), which labels its report "(no live research)" when Olostep returned no sources. Research never overrides physics: only simulator results decide whether a rocket flies.
 
 ## Develop
 - `src/sim.js` physics, parts, materials, advisor (pure, no DOM)
@@ -67,7 +63,15 @@ Ascent physics is simplified for learning. Not affiliated with NASA.
 - Upgraded 3D models: ogive nose, bell engines, grid fins, panel lines, decal, segmented solar wings, lattice launch tower, floodlights, exhaust light, image-based reflections.
 
 ## Deploy to Vercel
-Import this repo at vercel.com/new. `vercel.json` runs `node build.js` and serves `.`; `api/agent.js` deploys as a serverless function. Add `NVIDIA_API_KEY` under Settings > Environment Variables to enable the LLM agent. Everything else works without it.
+Import this repo at vercel.com/new. `vercel.json` runs `node build.js` and serves `.`; `api/agent.js` and `api/research.js` deploy as serverless functions. Add both keys under Settings > Environment Variables:
+
+| Variable | Required | Purpose |
+|---|---|---|
+| `NVIDIA_API_KEY` | for the LLM agent | Nemotron 3 Ultra via `integrate.api.nvidia.com/v1` |
+| `OLOSTEP_API_KEY` | for live research | Olostep Search API via `/api/research` |
+| `NG_LLM_MODEL` | optional | Model override; defaults to `nvidia/nemotron-3-ultra-550b-a55b` |
+
+Both keys stay server-side; the browser only ever calls `/api/agent` and `/api/research`. Without them the panel still runs the local solver and says that no live research was performed.
 
 ## Mission setup (side peek)
 "Plan mission" opens a side panel (bottom sheet on phones): destination and objective, budget (default $10M), materials with composition, a suits / maybe / poor-fit verdict against the current design, a custom blend mixer, and a what-to-use-where guide. Launch checks use the chosen budget.
