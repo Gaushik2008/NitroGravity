@@ -11,7 +11,7 @@ Open `index.html` in a browser (Three.js r128 loads from cdnjs). The committed `
 ## Mission Control AI (Homingo Hack Days, Agents track)
 Type a mission in plain English. A tool-calling agent designs the rocket, checks it in the physics engine, assembles it on the pad in 3D, flies it, and writes a flight report. See [docs/HACKATHON.md](docs/HACKATHON.md) for the write-up, architecture and demo script.
 - No key needed: without an LLM the **local solver** runs the same tools and the same trace.
-- With a key: set `NVIDIA_API_KEY` on Vercel (optional `NG_LLM_MODEL`, default `nvidia/nemotron-3-ultra-550b-a55b`). See `.env.example`.
+- With keys: set `NVIDIA_API_KEY` and `OLOSTEP_API_KEY` on Vercel. Optional `NG_LLM_MODEL` selects the model. Olostep powers the `research_mission` agent tool through a server-side proxy; the browser never receives either key. The local solver remains available if the LLM is unavailable, and reports when live research is not configured.
 
 ## Develop
 - `src/sim.js` physics, parts, materials, advisor (pure, no DOM)
@@ -21,6 +21,7 @@ Type a mission in plain English. A tool-calling agent designs the rocket, checks
 - `src/bridge.js` spliced into the app.js closure at build time; lets the agent drive the live build and launch
 - `src/agent-ui.js`, `src/agent.html`, `src/agent.css` the Mission Control AI panel
 - `api/agent.js` Vercel function: locked-down proxy to the LLM, keeps the key server-side
+- `api/research.js` Vercel function: rate-limited Olostep search proxy, keeps `OLOSTEP_API_KEY` server-side
 - `node build.js` (or `python3 build.py`) rebuilds `index.html`
 - `node tests/agent-core.js` agent tests, no network (`node tests/ui-e2e.js` runs the real page in jsdom; needs `npm i jsdom`)
 - `node tests/sim-golden.js` prints the three golden builds (A crashes, B reaches orbit, C fails power and budget)
