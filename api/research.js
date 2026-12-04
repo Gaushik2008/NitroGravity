@@ -60,7 +60,8 @@ module.exports = async (req, res) => {
     const data = await upstream.json();
     const result = data && data.result ? data.result : {};
     const rawLinks = Array.isArray(result.links) ? result.links : [];
-    const links = rawLinks.slice(0, 5).map(x => {
+    /* Filter unsafe sources first, then cap: a bad URL must not consume one of the 5 result slots. */
+    const links = rawLinks.map(x => {
       const url = safeUrl(x && x.url);
       if (!url) return null;
       const title = String(x.title || '').replace(/\s+/g, ' ').trim().slice(0, 240);
@@ -70,7 +71,7 @@ module.exports = async (req, res) => {
         description: String(x.description || x.snippet || '').replace(/\s+/g, ' ').trim().slice(0, 700),
         content: String(x.markdown_content || x.text_content || '').slice(0, 1800)
       };
-    }).filter(Boolean);
+    }).filter(Boolean).slice(0, 5);
     return res.status(200).json({ ok: true, provider: 'Olostep', search_id: data.id || null, links, count: links.length });
   } catch (e) {
     return res.status(e && e.name === 'AbortError' ? 504 : 502).json({ error: e && e.name === 'AbortError' ? 'olostep_timeout' : 'olostep_failed' });

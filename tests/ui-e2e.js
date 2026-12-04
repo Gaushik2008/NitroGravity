@@ -6,7 +6,8 @@ const fs = require('fs'), assert = require('assert');
 const html = fs.readFileSync(__dirname + '/../index.html', 'utf8').replace(/<script src="https:[^>]*><\/script>/g, '');
 const dom = new JSDOM(html, { runScripts: 'dangerously', pretendToBeVisual: true, url: 'http://localhost/' });
 const w = dom.window, d = w.document;
-w.fetch = async () => { throw new Error('offline'); };
+const netCalls = [];
+w.fetch = async (u, o) => { netCalls.push(String((o && o.method) || 'GET') + ' ' + String(u)); throw new Error('offline'); };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const errs = []; w.addEventListener('error', e => errs.push(e.message));
 (async () => {
@@ -31,5 +32,10 @@ const errs = []; w.addEventListener('error', e => errs.push(e.message));
   console.log('report:', d.querySelector('#ag-rtext').textContent.split('\n')[0]);
   console.log('sub:', d.querySelector('#ag-rsub').textContent);
   assert(!errs.length, 'no page errors: ' + errs.join('|'));
+  // The panel's one readiness probe (GET /api/agent) is allowed; nothing may be sent to a provider.
+  const sent = netCalls.filter(c => c.indexOf('GET ') !== 0);
+  assert.strictEqual(sent.length, 0, 'offline mode must not post to a proxy: ' + sent.join(', '));
+  assert.strictEqual(netCalls.filter(c => c.indexOf('/api/research') >= 0).length, 0, 'offline mode must not research: ' + netCalls.join(', '));
+  console.log('offline network calls:', netCalls.join(', ') || 'none');
   console.log('ui e2e ok'); w.close(); process.exit(0);
 })().catch(e => { console.error('FAIL', e.stack || e, errs); process.exit(1); });

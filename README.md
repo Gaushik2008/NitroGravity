@@ -41,6 +41,7 @@ Without an LLM key the same stages run under the deterministic local solver (`ru
 - `api/research.js` Vercel function: rate-limited Olostep search proxy, keeps `OLOSTEP_API_KEY` server-side, prioritizes authoritative domains
 - `node build.js` (or `python3 build.py`) rebuilds `index.html`
 - `node tests/agent-core.js` agent tests, no network (`node tests/ui-e2e.js` runs the real page in jsdom; needs `npm i jsdom`)
+- `node tests/proxy-http.js` HTTP contract tests for `api/agent.js` and `api/research.js` with a mocked upstream (add `LIVE=1` to also probe both providers with invalid credentials); `SKIP_SLOW=1` skips the two real abort waits
 - `node tests/sim-golden.js` prints the three golden builds (A crashes, B reaches orbit, C fails power and budget)
 
 ## v3 UI refresh
