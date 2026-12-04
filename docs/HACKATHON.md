@@ -16,13 +16,15 @@ The agent never "guesses" physics: every number comes from `evaluate_design` or 
 
 ## Architecture
 ```
-Brief -> agent loop (src/agent-core.js) <-> /api/agent (Vercel fn, key stays server-side) <-> Nemotron 3 Ultra
+Brief -> agent loop (src/agent-core.js) <-> /api/agent (Vercel fn) <-> Nemotron 3 Ultra
+        |\n        +-- research_mission -> /api/research (Vercel fn, key stays server-side) -> Olostep Search API
               |
               +-- tools: get_catalog, set_budget, evaluate_design, suggest_fixes, apply_design, launch
                     |                                   |
               sim.js (pure physics)             bridge.js -> live app: setBuild, 3D rocket, launch, debrief
 ```
-- **Tool use, not prompting tricks:** OpenAI-style function calling, 6 tools with JSON schemas, validated inputs (unknown parts, booster slots, crew range all rejected or clamped with a message the model can read).
+- **Olostep research:** `research_mission` uses Olostep Search with Markdown scrape options to gather mission science, destination context and payload references. The agent returns source URLs; web content is treated as untrusted evidence and never overrides simulator checks.
+- **Tool use, not prompting tricks:** OpenAI-style function calling, 7 tools with JSON schemas, validated inputs (unknown parts, booster slots, crew range all rejected or clamped with a message the model can read).
 - **Grounded:** results come from the same simulator the player uses (`runHeadless`), so the agent and the game can never disagree.
 - **Reliable:** step cap, abort button, bad-JSON recovery, one nudge if the model skips tools, think-tag stripping, launch allowed once.
 - **Graceful degradation:** with no key or a failing API, the **local solver** runs the same tools and the same trace (greedy fixes, then a wider sweep of boosters x power x materials). The demo never dead-ends.
@@ -30,7 +32,7 @@ Brief -> agent loop (src/agent-core.js) <-> /api/agent (Vercel fn, key stays ser
 - **Verified:** `tests/agent-core.js` (tools, solver on 4 briefs, loop with a scripted model, abort and cap) and `tests/ui-e2e.js` (real page in jsdom flies to ORBIT through the panel).
 
 ## Setup
-Deploy on Vercel (see README). Set `NVIDIA_API_KEY`. Optional `NG_LLM_MODEL` to change the model.
+Deploy on Vercel (see README). Set `NVIDIA_API_KEY` and `OLOSTEP_API_KEY` in Vercel Environment Variables. Optional `NG_LLM_MODEL` to change the model. The Olostep proxy returns a clear configuration error if its key is missing; the simulator/local solver remains usable.
 
 ## Demo script (about 90 seconds)
 1. Open the site, click **Ask Mission Control AI**.
