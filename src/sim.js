@@ -69,6 +69,42 @@ const DESTS={leo:{n:'Low Earth orbit',dv:9.4,alt:'400 km',note:'Fastest and chea
 const PURPS={weather:{n:'Weather prediction',pl:1400,kw:3.2,inst:'Multispectral imager, infrared sounder, radiometer',dest:'gto',mat:'al-lithium',tip:'Needs steady power and a stable platform. Geostationary gives a constant view.'},comms:{n:'Communications',pl:3500,kw:8,inst:'Transponders, large solar arrays, antennas',dest:'gto',mat:'al-lithium',tip:'Large solar arrays and long life. Mass is high.'},earth:{n:'Earth observation',pl:900,kw:2,inst:'High-resolution camera, radar, spectrometer',dest:'sso',mat:'cfrp',tip:'Stiff, light structure keeps the camera steady.'},science:{n:'Space science',pl:600,kw:1.5,inst:'Telescope, spectrometer, particle detector',dest:'leo',mat:'cfrp',tip:'Cleanest and lightest build. Pointing accuracy matters most.'},crew:{n:'Crew transport',pl:4000,kw:6,inst:'Capsule, life support, abort system',dest:'leo',mat:'titanium',tip:'Strength, heat tolerance and safety come before cost.'},nav:{n:'Navigation',pl:1000,kw:2.5,inst:'Atomic clocks, signal transmitters',dest:'leo',mat:'al-lithium',tip:'Precise clocks need thermal stability.'},tech:{n:'Technology demo',pl:300,kw:.8,inst:'Test payload, basic telemetry',dest:'leo',mat:'printed',tip:'Cheap and quick. Accept lower margins.'}};
 const FUELS={kerolox:{n:'Kerosene + liquid oxygen',isp:311,rho:1.03,cost:.8,form:'RP-1 (C12H26 average) with O2, ratio about 2.6 to 1',burn:'C12H26 + 18.5 O2 gives 12 CO2 + 13 H2O',temp:'LOX boils at -183 C. RP-1 stays liquid at room temperature.',note:'Dense, storable, balanced. Best all-round first stage.'},lh2:{n:'Liquid hydrogen + liquid oxygen',isp:450,rho:.36,cost:3.2,form:'H2 with O2, ratio about 5.5 to 1',burn:'2 H2 + O2 gives 2 H2O',temp:'LH2 boils at -253 C. Needs heavy insulated tanks.',note:'Best efficiency. Low density means big tanks. Good for upper stages.'},solid:{n:'Solid composite (APCP)',isp:265,rho:1.75,cost:.5,form:'Ammonium perchlorate 69%, aluminium powder 18%, HTPB binder 12%, additives 1%',burn:'Aluminium and ammonium perchlorate burn to Al2O3, N2, HCl and H2O',temp:'Stable at room temperature. Cannot be shut down.',note:'Simple, cheap and strong kick. Best for strap-on boosters.'},hybrid:{n:'Hybrid (HTPB + N2O)',isp:280,rho:1.1,cost:.7,form:'HTPB solid fuel with nitrous oxide oxidiser',burn:'HTPB burns in N2O to give CO2, H2O and N2',temp:'N2O stored as liquid under pressure at 20 C.',note:'Safer and throttleable. Moderate performance.'}};
 const PROPS={'al-standard':{rho:2.84,ys:250,melt:'543-643 C',k:120,alloy:'Al 2219: Al 93.0, Cu 6.3, Mn 0.3, Zr 0.2, V 0.1',why:'Weldable and well understood. Keeps strength at cryogenic temperatures.'},'al-lithium':{rho:2.71,ys:560,melt:'540-650 C',k:100,alloy:'Al-Li 2195: Al 94.1, Cu 4.0, Li 1.0, Mg 0.4, Ag 0.4',why:'Lithium lowers density and raises stiffness, saving tank mass.'},steel:{rho:7.9,ys:500,melt:'1400-1450 C',k:16,alloy:'Stainless 304L: Fe 71, Cr 18, Ni 9, Mn 2',why:'Strong at both cryogenic and very hot temperatures. Cheap but dense.'},titanium:{rho:4.43,ys:880,melt:'1604-1660 C',k:6.7,alloy:'Ti-6Al-4V: Ti 90, Al 6, V 4',why:'Highest strength to weight among metals. Low conductivity protects hot sections.'},cfrp:{rho:1.6,ys:1500,melt:'Resin softens at about 180 C',k:6,alloy:'Carbon fibre 60, epoxy resin 38, fillers 2',why:'Very stiff and light. Cannot take direct engine heat.'},printed:{rho:2.67,ys:230,melt:'570-590 C',k:130,alloy:'AlSi10Mg: Al 89.6, Si 10, Mg 0.4',why:'Complex parts printed in one piece, cutting assembly time.'},reclaimed:{rho:2.7,ys:200,melt:'580-650 C',k:150,alloy:'Mixed 6xxx aluminium scrap: Al 92, Si 3, Mg 2, Fe 2, other 1',why:'Cheapest, lowest quality control. Fine for test articles.'}};
+/* ---------- user-defined material (entered in Mission setup) ----------
+   Density, yield strength and melting point are mapped onto the same multipliers the built-in materials use
+   (mass, load limit, heat tolerance), relative to Al 2219 (2.84 g/cm3, 250 MPa, 643 C). Cost is entered, build time follows it.
+   Conductivity, composition, use and attachment are recorded and shown, not scored. */
+function cleanText(s,max){return String(s==null?'':s).replace(/[<>"'`&\\]/g,'').replace(/\s+/g,' ').trim().slice(0,max);}
+function readNum(v){const x=parseFloat(String(v==null?'':v).replace(/,/g,'').trim());return isFinite(x)?x:NaN;}
+function parseMeltC(t){const s=String(t||'');const n=(s.match(/\d+(?:\.\d+)?/g)||[]).map(Number);if(!n.length)return null;
+ const K=/\bK\b/.test(s)&&!/\bC\b/i.test(s),F=/\bF\b/.test(s)&&!K;return n.map(x=>K?x-273.15:F?(x-32)*5/9:x);}
+function parseComp(t){const toks=String(t||'').split(/[,;\n]+/).map(x=>x.trim()).filter(Boolean),out=[];
+ for(const k of toks){let m=k.match(/^(.*?)[\s:=]*(\d+(?:\.\d+)?)\s*%?$/),nm,v;
+  if(m&&m[1]){nm=m[1];v=+m[2];}else{m=k.match(/^(\d+(?:\.\d+)?)\s*%?\s*(.+)$/);if(!m)return null;v=+m[1];nm=m[2];}
+  nm=cleanText(nm,24);if(!nm||!(v>0)||v>100)return null;out.push([nm,v]);}
+ if(!out.length)return null;const tot=out.reduce((a,x)=>a+x[1],0);if(tot<90||tot>110)return null;
+ return out.map(x=>[x[0],Math.round(1000*x[1]/tot)/10]);}
+const UM_PARTS=PARTS.map(p=>p.name).concat(['Whole structure']);
+function validateUserMaterial(s){s=s||{};
+ if(cleanText(s.name,40).length<2)return {field:'name',msg:'Enter a material name, at least 2 characters.'};
+ const rho=readNum(s.rho);if(!(rho>=.1&&rho<=25))return {field:'rho',msg:'Density must be a number from 0.1 to 25 g/cm³. Aluminium is about 2.7.'};
+ const ys=readNum(s.ys);if(!(ys>=10&&ys<=5000))return {field:'ys',msg:'Yield strength must be a number from 10 to 5000 MPa. Aluminium is about 250.'};
+ const mt=parseMeltC(s.melt),T=mt?Math.max.apply(null,mt):NaN;if(!(T>=100&&T<=4500))return {field:'melt',msg:'Enter a melting range between 100 and 4500 °C, for example 540-650 C or 1660 C.'};
+ const k=readNum(s.k);if(!(k>=.05&&k<=500))return {field:'k',msg:'Thermal conductivity must be a number from 0.05 to 500 W/m·K. Aluminium is about 120.'};
+ if(cleanText(s.comp,160).length<2)return {field:'comp',msg:'Describe the composition, for example Al 93, Cu 6.3, Mn 0.3.'};
+ if(cleanText(s.use,80).length<2)return {field:'use',msg:'Say where it is used, for example Primary structure and tanks.'};
+ if(UM_PARTS.indexOf(s.part)<0)return {field:'part',msg:'Pick the rocket attachment it is used on.'};
+ if(String(s.cost==null?'':s.cost).trim()!==''){const c=readNum(s.cost);if(!(c>=.3&&c<=4))return {field:'cost',msg:'Relative cost must be from 0.3 to 4 times aluminium, or leave it blank for 1.'};}
+ return null;}
+function userMaterial(s){const err=validateUserMaterial(s);if(err)return {error:err};
+ const cl=(v,a,b)=>Math.max(a,Math.min(b,v)),r2=v=>Math.round(v*100)/100;
+ const rho=readNum(s.rho),ys=readNum(s.ys),k=readNum(s.k),T=Math.max.apply(null,parseMeltC(s.melt));
+ const cost=String(s.cost==null?'':s.cost).trim()===''?1:readNum(s.cost);
+ const name=cleanText(s.name,40),use=cleanText(s.use,80),part=s.part,compText=cleanText(s.comp,160),meltText=cleanText(s.melt,40);
+ const c=r2(cl(cost,.3,4));
+ const m={n:name,m:r2(cl(Math.pow(rho/2.84,.3)*Math.pow(250/ys,.12),.5,1.8)),c:c,t:r2(cl(.55+.45*c,.5,2)),s:r2(cl(Math.pow(ys/250,.35),.5,2)),h:r2(cl(Math.pow(T/640,.65),.4,3.2)),
+  note:'Your material. Used for '+use+' on '+part+'.',comp:parseComp(compText)||[[compText.slice(0,40),100]],user:true,use:use,part:part};
+ MATS.user=m;PROPS.user={rho:rho,ys:ys,melt:meltText,k:k,alloy:compText,why:'Entered by you for '+use+' on '+part+'. Mass, load limit and heat tolerance are derived from density, yield strength and melting point.'};
+ return {key:'user',mat:m};}
 function numOr(v,d){v=parseFloat(String(v).replace(/[^0-9.]/g,''));return isFinite(v)&&v>0?v:d;}
 function recommend(m){
  const D=DESTS[m.dest]||DESTS.leo,P=PURPS[m.purp]||null;
@@ -213,4 +249,4 @@ const EXAMPLES={
  B:{name:'B · Clean orbit',counts:{camera:1,'solar-wing':1,'booster-side':1},mat:'al-standard',crew:4},
  C:{name:'C · Heavy hauler',counts:{'booster-heavy':2,radar:1,spectrometer:1,'solar-wing':1,rtg:1},mat:'al-standard',crew:4}
 };
-if(typeof module!=='undefined') module.exports={recommend,DESTS,PURPS,FUELS,PROPS,suitability,blend,setCustom,USES,WORLD_TIP,CONST,DEF_COMP,DEFAULT_BUDGET,WORLDS,improve,neighbors,evalBuild,runHeadless,advise,EXAMPLES,MATS,PARTS,efficiency,failures,newFlight,stepFlight};
+if(typeof module!=='undefined') module.exports={recommend,DESTS,PURPS,FUELS,PROPS,suitability,blend,setCustom,USES,WORLD_TIP,CONST,DEF_COMP,DEFAULT_BUDGET,WORLDS,improve,neighbors,evalBuild,runHeadless,advise,EXAMPLES,MATS,userMaterial,validateUserMaterial,PARTS,efficiency,failures,newFlight,stepFlight};
