@@ -307,7 +307,7 @@ function updHUD(){if(!fl)return;const stage=fl.boosters.some(b=>b.attached&&b.pr
  const spd=Math.abs(fl.v);$('#tele').innerHTML='<span>T+</span><div>'+tfmt(fl.t)+'</div><span>Altitude</span><div>'+(fl.y>=1000?(fl.y/1000).toFixed(1)+' km':Math.round(fl.y)+' m')+'</div><span>Velocity</span><div>'+Math.round(spd)+' m/s</div><span>Throttle</span><div>'+(fl.core.prop>0?'100%':'0%')+'</div><span>Stage</span><div>'+stage+'</div><span>Fuel</span><div>'+Math.round(100*p/prop0)+'%</div><span>Max-Q</span><div>'+(fl.q/1000).toFixed(1)+' kPa</div>';}
 
 /* ---------- flight ---------- */
-function setLocked(l){document.querySelectorAll('#bay button,#bay input').forEach(b=>{if(b.id==='mute'||b.dataset.bay)return;b.disabled=l;});if(!l){renderAll();$('#reset').disabled=false;}}
+function setLocked(l){document.querySelectorAll('#bay button,#bay input').forEach(b=>{if(b.classList.contains('mute')||b.closest('.sb-h,.sb-nav,.sb-f'))return;b.disabled=l;});if(!l){renderAll();$('#reset').disabled=false;}}
 function launch(){
  if(mode!=='build'||view!=='build')return;closeDeb();actx();
  fl=newFlight(build);prop0=fl.core.prop+fl.boosters.reduce((s,b)=>s+b.prop,0);samples=[];lastSample=-1;simAcc=0;paused=false;visAlt=0;exploded=false;
@@ -609,12 +609,15 @@ function renderHero(){const w='earth',c=COPY[w];
  $('#hStrip').innerHTML=c.s.map(x=>'<div><small>'+x[0]+'</small><b>'+x[1]+(x[2]?'<span>'+x[2]+'</span>':'')+'</b></div>').join('');
  $('#wsel').innerHTML='';}
 function setWorld(w){if(mode!=='build')return;document.body.dataset.world='earth';applyWorld('earth');renderHero();renderAll();}
-function setView(v){if(mode!=='build'&&v==='hero')return;view=v;$('#app').classList.toggle('hero',v==='hero');$('#nv-hero').setAttribute('aria-current',String(v==='hero'));$('#nv-build').setAttribute('aria-current',String(v==='build'));
+function setView(v){if(mode!=='build'&&v==='hero')return;view=v;$('#app').classList.toggle('hero',v==='hero');document.querySelectorAll('.sb-nav [data-view],#mnav nav [data-view]').forEach(b=>b.setAttribute('aria-current',String(b.dataset.view===v)));renderTop();
  cam.user=0;cam.pol=v==='hero'?1.42:1.32;cam.dist=v==='hero'?(innerWidth<900?34:24):17;if(v==='build')renderAll();
  setTimeout(resize,30);}
 
 /* ---------- side panel (engineering bay) ---------- */
-function setBay(open){$('#app').classList.toggle('bay-closed',!open);const b=$('#nv-panel');if(b)b.setAttribute('aria-pressed',String(open));setTimeout(resize,340);}
+function setBay(open){$('#app').classList.toggle('bay-closed',!open);document.querySelectorAll('[data-bay=toggle]').forEach(b=>{const l=open?'Collapse sidebar':'Expand sidebar';b.setAttribute('aria-expanded',String(open));b.setAttribute('aria-label',l);b.title=l;});}
+let peekCollapsed=false;
+function closePeek(){$('#peek').hidden=true;if(peekCollapsed){peekCollapsed=false;setBay(true);}}
+function renderTop(){const t=$('#tbT'),s=$('#tbS');if(!t)return;t.textContent=view==='hero'?'Mission':'Build & launch';s.textContent=view==='hero'?'Earth launch pad':mission.name+' · '+DESTS[parseDest(mission.dest)].n;}
 function bayOpen(){return !$('#app').classList.contains('bay-closed');}
 
 /* ---------- events ---------- */
@@ -643,7 +646,7 @@ document.addEventListener('click',e=>{
  if(t.id==='undo'&&hist.length&&mode==='build'){redo.push(clone(build));build=hist.pop();onChange(null,'Undo');return;}
  if(t.id==='redo'&&redo.length&&mode==='build'){hist.push(clone(build));build=redo.pop();onChange(null,'Redo');return;}
  if(t.id==='reset'&&mode==='build'){setBuild(fresh(),null,'Reset to starter build');return;}
- if(t.id==='mute'){muted=!muted;t.textContent=muted?'Sound off':'Sound on';t.setAttribute('aria-pressed',String(muted));if(muted)stopRumble();return;}
+ if(t.classList.contains('mute')){muted=!muted;document.querySelectorAll('.mute').forEach(b=>{b.textContent=muted?'Sound off':'Sound on';b.setAttribute('aria-pressed',String(muted));});if(muted)stopRumble();return;}
  if(t.id==='generate-specs'){
   const dest=$('#mission-destination').value.trim();
   const purp=$('#mission-purpose').value.trim();
@@ -708,15 +711,15 @@ function setBudget(v){build.budget=clamp(Math.round(v),1e6,500e6);cache.clear();
 function refPhotos(){const P=$('#ref');if(P&&!P.querySelector('img')&&IM.length){IM.forEach(b=>{const i=new Image();i.alt='Real launch photograph';i.src='data:image/jpeg;base64,'+b;P.insertBefore(i,P.firstChild);});}}
 function pkPhotos(){const P=$('.pk-ph');if(P&&!P.querySelector('img')&&IM.length){IM.forEach(b=>{const i=new Image();i.alt='';i.src='data:image/jpeg;base64,'+b;P.insertBefore(i,P.firstChild);});}}
 function pkAct(a){const P=$('#peek');refPhotos();
- if(a==='open'){pkStep=0;P.hidden=false;pkPhotos();renderPeek();setTimeout(()=>{const x=$('#f-name');if(x)x.focus();},60);return;}
- if(a==='close'){P.hidden=true;return;}
+ if(a==='open'){pkStep=0;if(innerWidth>900&&innerWidth<1280&&bayOpen()){peekCollapsed=true;setBay(false);}P.hidden=false;pkPhotos();renderPeek();setTimeout(()=>{const x=$('#f-name');if(x)x.focus();},60);return;}
+ if(a==='close'){closePeek();return;}
  if(a==='back'){pkStep=Math.max(0,pkStep-1);renderPeek();return;}
- if(a==='next'){if(pkStep<STEPS.length-1){pkStep++;renderPeek();}else{P.hidden=true;setView('build');renderAll();logEv('Mission '+mission.name+': '+mission.dest+', budget '+money(build.budget),'');}return;}
+ if(a==='next'){if(pkStep<STEPS.length-1){pkStep++;renderPeek();}else{closePeek();setView('build');renderAll();logEv('Mission '+mission.name+': '+mission.dest+', budget '+money(build.budget),'');}return;}
  if(typeof a==='string'&&a.indexOf('step')===0){pkStep=+a.slice(4);renderPeek();}}
 function compBar(c){return '<div class="cbar" role="img" aria-label="Composition">'+c.map(x=>'<i style="width:'+x[1]+'%;background:'+colOf(x[0])+'"></i>').join('')+'</div><div class="cl">'+c.map(x=>'<span><b style="color:'+colOf(x[0])+'">●</b> '+x[0]+' '+x[1]+'%</span>').join('')+'</div>';}
 function propRows(k){const p=PROPS[k];if(!p){const m=MATS[k];return '<p class="note">'+(m.note||'')+'</p>';}
  return '<div class="tbw"><table class="tb"><tr><th>Density</th><td>'+p.rho+' g/cm³</td></tr><tr><th>Yield strength</th><td>'+p.ys+' MPa</td></tr><tr><th>Melting range</th><td>'+p.melt+'</td></tr><tr><th>Thermal conductivity</th><td>'+p.k+' W/m·K</td></tr><tr><th>Composition</th><td>'+p.alloy+'</td></tr>'+(MATS[k]&&MATS[k].user?'<tr><th>Where it is used</th><td>'+MATS[k].use+'</td></tr><tr><th>Rocket attachment</th><td>'+MATS[k].part+'</td></tr>':'')+'</table></div><p class="note">'+p.why+'</p>';}
-function renderPeek(keep){if($('#peek').hidden)return;const top=$('#pkBody').scrollTop;
+function renderPeek(keep){if($('#peek').hidden)return;renderTop();const top=$('#pkBody').scrollTop;
  $('#pkSteps').innerHTML=STEPS.map((s,i)=>'<button data-pk="step'+i+'" aria-current="'+(i===pkStep)+'" class="'+(i<pkStep?'done':'')+'">'+(i+1)+' '+s+'</button>').join('');
  $('#pkS').textContent='Step '+(pkStep+1)+' of '+STEPS.length+'. All rockets launch from Earth.';
  $('#pkBack').disabled=pkStep===0;$('#pkNext').textContent=pkStep===STEPS.length-1?'Start building':'Next';
@@ -763,7 +766,7 @@ document.addEventListener('change',e=>{const t=e.target;if(!t.dataset)return;
   if(f!=='name'&&f!=='payload')rePeek();return;}
  if(t.dataset.cm){build.comp[t.dataset.cm]=clamp(numOr(t.value,0),0,100);setCustom(build.comp);cache.clear();if(build.mat==='custom')renderAll();rePeek();}});
 document.addEventListener('keydown',e=>{if(e.target.matches&&e.target.closest&&e.target.closest('#peek')&&e.key==='Enter'&&e.target.tagName==='INPUT'){e.target.blur();e.stopPropagation();}
- if(e.key==='Escape'&&!$('#peek').hidden){$('#peek').hidden=true;e.stopPropagation();}},true);
+ if(e.key==='Escape'&&!$('#peek').hidden){closePeek();e.stopPropagation();}},true);
 
 /* ---------- main loop ---------- */
 let last=performance.now();
