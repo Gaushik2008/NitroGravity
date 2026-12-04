@@ -1,0 +1,50 @@
+/* Mission Control AI panel. Mirrors the Mission setup drawer so the two feel like one product. */
+body:has(#agent:not([hidden])) #app{grid-template-columns:var(--peekw) minmax(0,1fr);gap:12px}
+body:has(#agent:not([hidden])) #app.hero{grid-template-columns:calc(var(--peekw) + 12px) minmax(0,1fr);gap:0}
+body:has(#agent:not([hidden])) #ref{display:none}
+#agent{position:fixed;inset:0;z-index:31;pointer-events:none}
+.ag-scrim{display:none;position:absolute;inset:0;background:rgba(3,6,12,.66);backdrop-filter:blur(4px)}
+.ag-pan{pointer-events:auto;position:absolute;top:76px;left:12px;bottom:12px;width:var(--peekw);background:var(--surface);border:1px solid var(--line2);border-radius:var(--r);display:flex;flex-direction:column;min-height:0;overflow:hidden;box-shadow:0 40px 100px -20px rgba(0,0,0,.9);animation:pkin .32s var(--ease)}
+.ag-h{padding:14px 14px 14px 20px;display:flex;justify-content:space-between;gap:12px;align-items:center;border-bottom:1px solid var(--line)}
+.ag-h h3{margin:0;font:500 18px/1.2 var(--serif);letter-spacing:-.005em}.ag-h p{margin:3px 0 0;color:var(--muted);font-size:12px}
+.ag-x{background:none;border:1px solid transparent;color:var(--muted);border-radius:10px;width:32px;height:32px;font-size:19px;line-height:1;flex:none;transition:background .2s}
+.ag-x:hover{background:rgba(255,255,255,.07);color:var(--text)}
+#agBody{flex:1;overflow-y:auto;padding:16px 20px 18px;display:flex;flex-direction:column;gap:14px;min-height:0;scrollbar-width:thin;scrollbar-color:#2b364a transparent}
+#agBody h4{margin:0;font:600 10.5px/1 var(--body);letter-spacing:.16em;text-transform:uppercase;color:var(--cyan)}
+.ag-fld label{display:block;margin-bottom:7px;font:600 10.5px/1 var(--body);letter-spacing:.16em;text-transform:uppercase;color:var(--cyan)}
+.ag-fld textarea{width:100%;resize:vertical;min-height:74px;max-height:180px;background:var(--glass2);border:1px solid var(--line);border-radius:16px;padding:12px 14px;color:var(--text);font:400 14px/1.45 var(--body)}
+.ag-fld textarea:focus{outline:none;border-color:var(--thrust)}
+.ag-ex{display:flex;flex-wrap:wrap;gap:6px}
+.ag-ex button{text-align:left;background:rgba(255,255,255,.06);border:1px solid var(--line);border-radius:14px;padding:8px 11px;color:#c5cddc;font:500 12px/1.35 var(--body);transition:border-color .2s,background .2s}
+.ag-ex button:hover{border-color:var(--line2);background:rgba(255,255,255,.1)}
+.ag-run{display:flex;gap:8px}.ag-run .btn{flex:1}
+.ag-opt{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:12px}
+.ag-opt input{accent-color:var(--thrust)}
+.ag-meta{font:500 11px/1.4 var(--mono);color:var(--muted)}
+.ag-meta b{color:var(--text);font-weight:600}
+.ag-meta .dot{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:7px;background:var(--muted)}
+.ag-meta .dot.on{background:var(--ok)}.ag-meta .dot.off{background:var(--warn)}
+.ag-trace{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.ag-trace li{border:1px solid var(--line);background:var(--glass2);border-radius:14px;padding:10px 12px;font-size:12.5px;line-height:1.45;animation:rise .35s both}
+.ag-trace li.think{border-style:dashed;color:#c5cddc;font-style:italic}
+.ag-trace li.sys{background:none;border-color:transparent;color:var(--muted);padding:2px 4px}
+.ag-trace li.call{border-color:var(--line2)}
+.ag-trace .nm{font:600 11px/1 var(--mono);color:var(--thrust2);letter-spacing:.02em}
+.ag-trace .nm.run::after{content:'';display:inline-block;width:9px;height:9px;margin-left:8px;border-radius:50%;border:2px solid var(--line2);border-top-color:var(--thrust);animation:agspin .8s linear infinite;vertical-align:-1px}
+@keyframes agspin{to{transform:rotate(360deg)}}
+.ag-trace .args{margin-top:5px;color:var(--muted);font:500 11px/1.4 var(--mono);word-break:break-word}
+.ag-trace .res{margin-top:7px;color:var(--text)}
+.ag-trace .res.err{color:var(--bad)}
+.ag-chips{display:flex;flex-wrap:wrap;gap:5px;margin-top:7px}
+.ag-chips span{font:500 11px/1 var(--mono);padding:5px 8px;border-radius:99px;background:rgba(255,255,255,.07);color:#c5cddc;font-variant-numeric:tabular-nums}
+.ag-chips span.ok{background:rgba(94,230,168,.13);color:var(--ok)}.ag-chips span.bad{background:rgba(255,93,115,.14);color:var(--bad)}
+.ag-report{border:1px solid var(--thrust);background:rgba(255,106,43,.08);border-radius:18px;padding:14px 16px}
+.ag-report h4{margin-bottom:9px}
+.ag-report p{margin:0;white-space:pre-wrap;font-size:13.5px;line-height:1.55}
+.ag-report .sub{margin-top:10px;color:var(--muted);font:500 11px/1.4 var(--mono)}
+@media (max-width:900px){
+ .ag-scrim{display:block}
+ .ag-pan{top:auto;left:0;right:0;bottom:0;width:auto;height:min(88dvh,720px);border-radius:var(--r) var(--r) 0 0;animation:none}
+ body:has(#agent:not([hidden])) #app,body:has(#agent:not([hidden])) #app.hero{grid-template-columns:none;gap:0}
+}
+@media (prefers-reduced-motion:reduce){.ag-trace li,.ag-pan{animation:none}.ag-trace .nm.run::after{animation:none}}

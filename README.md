@@ -6,13 +6,23 @@ Assemble a rocket from parts and structure materials, launch it, and read a debr
 **Rules:** thrust-to-weight >= 1.2, budget <= $1.0M, mass <= 5,000 kg, net power > 0 kW. Liftoff load above 3 g breaks plain aluminium (stronger materials hold more).
 
 ## Run
-Open `index.html` in a browser (Three.js r128 loads from cdnjs). No build step needed.
+Open `index.html` in a browser (Three.js r128 loads from cdnjs). The committed `index.html` is generated: run `node build.js` (or `python3 build.py`) after editing anything in `src/`.
+
+## Mission Control AI (Homingo Hack Days, Agents track)
+Type a mission in plain English. A tool-calling agent designs the rocket, checks it in the physics engine, assembles it on the pad in 3D, flies it, and writes a flight report. See [docs/HACKATHON.md](docs/HACKATHON.md) for the write-up, architecture and demo script.
+- No key needed: without an LLM the **local solver** runs the same tools and the same trace.
+- With a key: set `NVIDIA_API_KEY` on Vercel (optional `NG_LLM_MODEL`, default `nvidia/nemotron-3-ultra-550b-a55b`). See `.env.example`.
 
 ## Develop
 - `src/sim.js` physics, parts, materials, advisor (pure, no DOM)
 - `src/app.js` Three.js scene, UI, debrief
 - `src/head.html` markup and styles
-- `python3 build.py` rebuilds `index.html`
+- `src/agent-core.js` agent tools, LLM loop and offline solver (pure, no DOM)
+- `src/bridge.js` spliced into the app.js closure at build time; lets the agent drive the live build and launch
+- `src/agent-ui.js`, `src/agent.html`, `src/agent.css` the Mission Control AI panel
+- `api/agent.js` Vercel function: locked-down proxy to the LLM, keeps the key server-side
+- `node build.js` (or `python3 build.py`) rebuilds `index.html`
+- `node tests/agent-core.js` agent tests, no network (`node tests/ui-e2e.js` runs the real page in jsdom; needs `npm i jsdom`)
 - `node tests/sim-golden.js` prints the three golden builds (A crashes, B reaches orbit, C fails power and budget)
 
 ## v3 UI refresh
@@ -32,7 +42,7 @@ Ascent physics is simplified for learning. Not affiliated with NASA.
 - Upgraded 3D models: ogive nose, bell engines, grid fins, panel lines, decal, segmented solar wings, lattice launch tower, floodlights, exhaust light, image-based reflections.
 
 ## Deploy to Vercel
-Import this repo at vercel.com/new. It is a static site: no build command, output directory `.` (already set in `vercel.json`).
+Import this repo at vercel.com/new. `vercel.json` runs `node build.js` and serves `.`; `api/agent.js` deploys as a serverless function. Add `NVIDIA_API_KEY` under Settings > Environment Variables to enable the LLM agent. Everything else works without it.
 
 ## Mission setup (side peek)
 "Plan mission" opens a side panel (bottom sheet on phones): destination and objective, budget (default $10M), materials with composition, a suits / maybe / poor-fit verdict against the current design, a custom blend mixer, and a what-to-use-where guide. Launch checks use the chosen budget.
