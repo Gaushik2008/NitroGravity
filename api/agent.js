@@ -1,9 +1,9 @@
 /* Vercel serverless function: thin, locked-down proxy to an OpenAI-compatible chat model.
    Keeps the API key on the server. The browser cannot choose the model or the upstream URL.
-   Env: NVIDIA_API_KEY (or LLM_API_KEY) required. Optional: NG_LLM_MODEL, LLM_BASE_URL, NG_LLM_THINKING=1. */
+   Env: NVIDIA_API_KEY (also accepts Nvidia_key, NVIDIA_KEY, LLM_API_KEY) required. Optional: NG_LLM_MODEL, LLM_BASE_URL, NG_LLM_THINKING=1. */
 const BASE = (process.env.LLM_BASE_URL || 'https://integrate.api.nvidia.com/v1').replace(/\/+$/, '');
 const MODEL = process.env.NG_LLM_MODEL || 'nvidia/nemotron-3-ultra-550b-a55b';
-const KEY = () => process.env.NVIDIA_API_KEY || process.env.LLM_API_KEY || '';
+const KEY = () => process.env.NVIDIA_API_KEY || process.env.Nvidia_key || process.env.NVIDIA_KEY || process.env.LLM_API_KEY || '';
 const ROLES = new Set(['system', 'user', 'assistant', 'tool']);
 const hits = new Map(); // best-effort per-instance rate limit
 const LIMIT = 60, WINDOW = 10 * 60 * 1000;
