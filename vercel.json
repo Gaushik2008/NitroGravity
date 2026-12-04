@@ -4,5 +4,8 @@
   "buildCommand": "node build.js",
   "outputDirectory": ".",
   "cleanUrls": true,
-  "functions": { "api/agent.js": { "maxDuration": 60 } }
+  "functions": {
+    "api/agent.js": { "maxDuration": 60 },
+    "api/research.js": { "maxDuration": 45 }
+  }
 }

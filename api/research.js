@@ -18,7 +18,7 @@ const AUTHORITATIVE_DOMAINS = [
   'spaceref.com', 'space.com', 'spacenews.com', 'spacedaily.com',
   'arxiv.org', 'doi.org', 'sciencedirect.com', 'nature.com', 'science.org',
   'planetary.org', 'spacepolicyonline.com', 'nasaspaceflight.com',
-  'every dayastronaut.com', 'theplanetarysociety.org'
+  'everydayastronaut.com', 'theplanetarysociety.org'
 ];
 
 module.exports = async (req, res) => {
