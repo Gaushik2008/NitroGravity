@@ -13,6 +13,27 @@ Type a mission in plain English. A tool-calling agent designs the rocket, checks
 - No key needed: without an LLM the **local solver** runs the same tools and the same trace.
 - With keys: set `NVIDIA_API_KEY` and `OLOSTEP_API_KEY` on Vercel. Optional `NG_LLM_MODEL` selects the model. Olostep powers the `research_mission` agent tool through a server-side proxy; the browser never receives either key. The local solver remains available if the LLM is unavailable, and reports when live research is not configured.
 
+### Multi-Agent Architecture
+The Mission Control AI implements a clean multi-agent workflow:
+
+1. **Mission Research Agent** (Olostep) — Web research on mission science, target environment, payload requirements. Queries authoritative sources (NASA, ESA, ISRO, JAXA, scientific publications). Returns structured evidence with source titles, URLs, and extracted content.
+
+2. **Mission Planning Agent** (NVIDIA Nemotron) — Understands mission objectives, identifies payload requirements, selects instruments, recommends rocket configuration within budget/constraints.
+
+3. **Rocket Engineering Agent** (Physics Simulator) — Retrieves component catalog, configures rocket, evaluates designs against physics (thrust-to-weight, mass, power, structure, delta-v), identifies failures, optimizes configurations.
+
+4. **Mission Control Agent** (Orchestrator) — Coordinates all agents, tracks execution, handles errors, presents results, produces final mission report.
+
+### Research → Plan → Engineer → Simulate → Launch → Report Workflow
+```
+User brief → Research Agent (Olostep) → Scientific evidence
+         → Planning Agent (Nemotron) → Mission config + payload
+         → Engineering Agent (Simulator) → Design validation
+         → Physics validation (all gates) → Apply to 3D pad
+         → Launch simulation → Flight report with citations
+```
+Research never bypasses physics validation — the simulator is the ground truth.
+
 ## Develop
 - `src/sim.js` physics, parts, materials, advisor (pure, no DOM)
 - `src/app.js` Three.js scene, UI, debrief
@@ -21,7 +42,7 @@ Type a mission in plain English. A tool-calling agent designs the rocket, checks
 - `src/bridge.js` spliced into the app.js closure at build time; lets the agent drive the live build and launch
 - `src/agent-ui.js`, `src/agent.html`, `src/agent.css` the Mission Control AI panel
 - `api/agent.js` Vercel function: locked-down proxy to the LLM, keeps the key server-side
-- `api/research.js` Vercel function: rate-limited Olostep search proxy, keeps `OLOSTEP_API_KEY` server-side
+- `api/research.js` Vercel function: rate-limited Olostep search proxy, keeps `OLOSTEP_API_KEY` server-side, prioritizes authoritative domains
 - `node build.js` (or `python3 build.py`) rebuilds `index.html`
 - `node tests/agent-core.js` agent tests, no network (`node tests/ui-e2e.js` runs the real page in jsdom; needs `npm i jsdom`)
 - `node tests/sim-golden.js` prints the three golden builds (A crashes, B reaches orbit, C fails power and budget)

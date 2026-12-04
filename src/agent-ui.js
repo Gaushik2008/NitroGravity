@@ -40,6 +40,30 @@
  function add(cls,text){const li=el('li',cls,text);trace.appendChild(li);scroll();return li;}
  const fmtArgs=a=>{try{const s=JSON.stringify(a);return s==='{}'?'':s.length>220?s.slice(0,220)+'…':s;}catch(e){return '';}};
  const byId=new Map();
+ function renderResearchEvidence(li, result) {
+  if (!result.links || !result.links.length) return;
+  const panel = el('div', 'ag-evidence');
+  panel.innerHTML = '<div class="ag-evidence-hdr"><span class="nm">Research evidence</span><span class="cnt">' + result.links.length + ' sources</span></div>';
+  const list = el('div', 'ag-evidence-list');
+  result.links.forEach(link => {
+    const item = el('div', 'ag-evidence-item');
+    const title = el('a', 'ag-evidence-title', link.title);
+    title.href = link.url;
+    title.target = '_blank';
+    title.rel = 'noopener noreferrer';
+    item.appendChild(title);
+    if (link.description) {
+      const desc = el('div', 'ag-evidence-desc', link.description.slice(0, 300));
+      item.appendChild(desc);
+    }
+    const meta = el('div', 'ag-evidence-meta');
+    const domain = new URL(link.url).hostname.replace('www.', '');
+    meta.appendChild(el('span', 'ag-evidence-domain', domain));
+    list.appendChild(item);
+  });
+  panel.appendChild(list);
+  li.appendChild(panel);
+}
  function render(tools,e){
   if(e.type==='think'){add('think',e.text);}
   else if(e.type==='call'){
@@ -50,6 +74,9 @@
    const li=byId.get(e.id)||add('call'),nm=li.querySelector('.nm');if(nm)nm.classList.remove('run');
    const d=tools.describe(e.name,e.result);
    if(d.text)li.appendChild(el('div','res'+(e.result&&e.result.error?' err':''),d.text));
+   if(e.name === 'research_mission' && e.result && e.result.links) {
+     renderResearchEvidence(li, e.result);
+   }
    if(d.chips.length){const c=el('div','ag-chips');d.chips.forEach(x=>c.appendChild(el('span',x.k,x.t)));li.appendChild(c);}
    scroll();
   }else if(e.type==='aborted'){add('sys','Stopped.');}

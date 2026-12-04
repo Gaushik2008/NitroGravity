@@ -7,6 +7,20 @@ function limited(ip) {
   recent.push(now); hits.set(ip, recent);
   return recent.length > LIMIT;
 }
+
+/* Authoritative space/science domains to prioritize in research. */
+const AUTHORITATIVE_DOMAINS = [
+  'nasa.gov', 'esa.int', 'isro.gov.in', 'jaxa.jp', 'cnsa.gov.cn', 'roscosmos.ru',
+  'spacex.com', 'blueorigin.com', 'ulalaunch.com', 'rocketlabusa.com',
+  'science.nasa.gov', 'solarsystem.nasa.gov', 'climate.nasa.gov',
+  'earthobservatory.nasa.gov', 'exoplanets.nasa.gov',
+  'eol.jsc.nasa.gov', 'ntrs.nasa.gov', 'techport.nasa.gov',
+  'spaceref.com', 'space.com', 'spacenews.com', 'spacedaily.com',
+  'arxiv.org', 'doi.org', 'sciencedirect.com', 'nature.com', 'science.org',
+  'planetary.org', 'spacepolicyonline.com', 'nasaspaceflight.com',
+  'every dayastronaut.com', 'theplanetarysociety.org'
+];
+
 module.exports = async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   if (req.method === 'GET') return res.status(200).json({ ok: true, configured: !!KEY() });
@@ -21,11 +35,18 @@ module.exports = async (req, res) => {
     const upstream = await fetch('https://api.olostep.com/v1/searches', {
       method: 'POST', signal: ac.signal,
       headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + KEY() },
-      body: JSON.stringify({ query, limit: 5, scrape_options: { formats: ['markdown'], timeout: 25 } })
+      body: JSON.stringify({
+        query,
+        limit: 5,
+        include_domains: AUTHORITATIVE_DOMAINS,
+        scrape_options: { formats: ['markdown'], timeout: 25, remove_css_selectors: 'default' }
+      })
     });
     if (!upstream.ok) return res.status(502).json({ error: 'olostep_upstream_' + upstream.status });
     const data = await upstream.json();
-    const links = (Array.isArray(data.links) ? data.links : []).slice(0, 5).map(x => ({
+    const result = data && data.result ? data.result : {};
+    const rawLinks = Array.isArray(result.links) ? result.links : [];
+    const links = rawLinks.slice(0, 5).map(x => ({
       title: String(x.title || '').slice(0, 240),
       url: String(x.url || '').slice(0, 1000),
       description: String(x.description || x.snippet || '').slice(0, 700),
