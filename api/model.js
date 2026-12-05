@@ -1,5 +1,5 @@
 /* AI procedural 3D model generator. Uses the existing server-side NVIDIA key; never exposes it to the browser. */
-const BASE=(process.env.LLM_BASE_URL||'https://integrate.api.nvidia.com/v1').replace(/\\/+$/,'');
+const BASE=(process.env.LLM_BASE_URL||'https://integrate.api.nvidia.com/v1').replace(/\/+$/,'');
 const MODEL=process.env.NG_LLM_MODEL||'nvidia/nemotron-3-ultra-550b-a55b';
 const KEY=()=>process.env.NVIDIA_API_KEY||process.env.Nvidia_key||process.env.NVIDIA_KEY||process.env.LLM_API_KEY||'';
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,Number(v)||0));
