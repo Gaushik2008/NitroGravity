@@ -1,5 +1,32 @@
-/* Olostep search proxy. Keep OLOSTEP_API_KEY server-side. */
+/* Olostep search proxy. Keep OLOSTEP_API_KEY server-side.
+ *
+ * Latency contract (measured against the provider, see docs/README notes in the commit):
+ * a search returns five links and scrapes each of them inline, so the old 25 s per-page
+ * scrape budget plus a 35 s abort made a normal mission sit at 13-35 s and tip into
+ * olostep_timeout. The budget below is bounded end to end: every attempt is time-limited,
+ * at most one transient retry may run, and the whole request always finishes inside the
+ * 45 s Vercel function limit with room to spare.
+ */
 const KEY = () => process.env.OLOSTEP_API_KEY || '';
+const SEARCH_URL = 'https://api.olostep.com/v1/searches';
+
+/* --- latency budget ------------------------------------------------------- */
+const BUDGET_MS = 30000;        // whole request, well inside maxDuration 45000
+const ATTEMPT_MS = 12000;       // one provider call
+const MAX_ATTEMPTS = 2;         // one retry, never more
+const BACKOFF_MS = 400;         // pause before the retry
+const MIN_ATTEMPT_MS = 1500;    // do not start an attempt with less budget than this
+const SCRAPE_TIMEOUT_S = 6;     // per page, down from 25: slow pages give up, the source stays
+const MAX_SOURCES = 5;
+
+/* --- result cache --------------------------------------------------------- */
+const MEMO_TTL_MS = 120000, MEMO_MAX = 40;
+const memo = new Map();         // normalised query -> { at, payload }
+const pending = new Map();      // normalised query -> in-flight job (shared, single provider call)
+
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const keyOf = query => String(query || '').toLowerCase().replace(/\s+/g, ' ').trim();
+
 const hits = new Map();
 const LIMIT = 30, WINDOW = 10 * 60 * 1000;
 function limited(ip) {
@@ -53,9 +80,119 @@ function relevanceScore(link, query) {
   const words = String(query).toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length > 3);
   if (!words.length) return 0;
   const text = (String(link.title || '') + ' ' + String(link.description || '')).toLowerCase();
-  let hits = 0;
-  for (const w of words) if (text.indexOf(w) >= 0) hits++;
-  return hits;
+  let n = 0;
+  for (const w of words) if (text.indexOf(w) >= 0) n++;
+  return n;
+}
+
+/* Filter unsafe sources first, map once, then deduplicate by canonical URL, rank by
+   relevance and authority, and only then cap: junk, duplicates and unrelated hits must
+   not consume one of the 5 result slots. */
+function rankLinks(rawLinks, query) {
+  const seen = Object.create(null);
+  const ranked = [];
+  for (const x of rawLinks) {
+    const url = safeUrl(x && x.url);
+    if (!url) continue;
+    const key = canonical(url);
+    if (!key || seen[key]) continue;
+    seen[key] = 1;
+    const title = String(x.title || '').replace(/\s+/g, ' ').trim().slice(0, 240);
+    const description = String(x.description || x.snippet || '').replace(/\s+/g, ' ').trim().slice(0, 700);
+    const body = String(x.markdown_content || x.text_content || '').replace(/\s+/g, ' ').trim();
+    ranked.push({
+      title: title || new URL(url).hostname.replace(/^www\./, ''),
+      url,
+      description,
+      excerpt: (description || body).slice(0, 320),
+      content: body.slice(0, 1800),
+      rank: authorityScore(url) * 2 + relevanceScore({ title, description }, query) * 3
+    });
+  }
+  ranked.sort((a, b) => b.rank - a.rank);
+  return ranked.slice(0, MAX_SOURCES).map(l => ({
+    title: l.title, url: l.url, description: l.description, excerpt: l.excerpt, content: l.content
+  }));
+}
+
+/* One provider call. Resolves to a classified outcome: never throws. */
+async function callProvider(query, ms) {
+  const ac = new AbortController(), timer = setTimeout(() => ac.abort(), ms);
+  try {
+    const upstream = await fetch(SEARCH_URL, {
+      method: 'POST', signal: ac.signal,
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + KEY() },
+      body: JSON.stringify({
+        query,
+        limit: MAX_SOURCES,
+        include_domains: AUTHORITATIVE_DOMAINS,
+        /* The query already names the mission; skip the wider expansion pass. */
+        fast_mode: true,
+        scrape_options: { formats: ['markdown'], timeout: SCRAPE_TIMEOUT_S, remove_css_selectors: 'default' }
+      })
+    });
+    if (!upstream.ok) {
+      const status = upstream.status;
+      /* 5xx is worth one retry; a bad key, a bad request or a rate limit is not. */
+      return {
+        kind: 'http', status,
+        error: status === 401 || status === 403 ? 'olostep_unauthorized'
+          : status === 429 ? 'olostep_rate_limited'
+          : 'olostep_upstream_' + status,
+        retry: status >= 500
+      };
+    }
+    let data;
+    try { data = await upstream.json(); }
+    catch (e) { return { kind: 'parse', error: 'olostep_failed', retry: false }; }
+    return { kind: 'ok', data };
+  } catch (e) {
+    if (e && (e.name === 'AbortError' || e.name === 'TimeoutError')) return { kind: 'abort', error: 'olostep_timeout', retry: true };
+    return { kind: 'network', error: 'olostep_failed', retry: true };
+  } finally { clearTimeout(timer); }
+}
+
+/* Search with a bounded budget, at most one transient retry, and partial-result reporting.
+   Always resolves to { status, body } so the caller never sees an exception. */
+async function research(query) {
+  const t0 = Date.now();
+  let attempts = 0, last = null;
+  while (attempts < MAX_ATTEMPTS) {
+    const remaining = BUDGET_MS - (Date.now() - t0);
+    if (remaining < MIN_ATTEMPT_MS) break;
+    attempts++;
+    last = await callProvider(query, Math.min(ATTEMPT_MS, remaining));
+    if (last.kind === 'ok' || !last.retry || attempts >= MAX_ATTEMPTS) break;
+    const left = BUDGET_MS - (Date.now() - t0);
+    if (left < BACKOFF_MS + MIN_ATTEMPT_MS) break;
+    await sleep(BACKOFF_MS);
+  }
+  const retries = Math.max(0, attempts - 1);
+  const timings = { total_ms: Date.now() - t0, attempts, retries, budget_ms: BUDGET_MS, scrape_timeout_s: SCRAPE_TIMEOUT_S };
+
+  if (last && last.kind === 'ok') {
+    const data = last.data, result = data && data.result ? data.result : {};
+    const rawLinks = Array.isArray(result.links) ? result.links : [];
+    const links = rankLinks(rawLinks, query);
+    const partial = links.length < MAX_SOURCES;
+    const body = {
+      ok: true, provider: 'Olostep', search_id: data.id || null, links, count: links.length,
+      partial, timings
+    };
+    if (partial) body.partial_reason = links.length ? 'fewer_sources' : 'no_usable_sources';
+    if (!links.length) body.note = 'Olostep answered but returned no usable source; treat research as empty, not as evidence.';
+    return { status: 200, body, cacheable: links.length > 0 };
+  }
+  if (!last) {
+    return { status: 504, body: { error: 'olostep_timeout', attempts, timings, partial: false, message: 'The research budget was exhausted before an answer arrived.' } };
+  }
+  if (last.kind === 'abort') {
+    return { status: 504, body: { error: 'olostep_timeout', attempts, retries, timings, partial: false, message: 'Olostep did not answer within the time budget.' } };
+  }
+  if (last.kind === 'http') {
+    return { status: 502, body: { error: last.error, upstream_status: last.status, attempts, retries, timings, partial: false } };
+  }
+  return { status: 502, body: { error: last.error || 'olostep_failed', attempts, retries, timings, partial: false } };
 }
 
 module.exports = async (req, res) => {
@@ -67,54 +204,34 @@ module.exports = async (req, res) => {
   if (limited(ip)) return res.status(429).json({ error: 'rate_limited' });
   const query = String(req.body && req.body.query || '').trim().slice(0, 500);
   if (query.length < 8) return res.status(400).json({ error: 'query_too_short' });
-  const ac = new AbortController(), timer = setTimeout(() => ac.abort(), 35000);
-  try {
-    const upstream = await fetch('https://api.olostep.com/v1/searches', {
-      method: 'POST', signal: ac.signal,
-      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + KEY() },
-      body: JSON.stringify({
-        query,
-        limit: 5,
-        include_domains: AUTHORITATIVE_DOMAINS,
-        scrape_options: { formats: ['markdown'], timeout: 25, remove_css_selectors: 'default' }
-      })
-    });
-    if (!upstream.ok) {
-      const error = upstream.status === 401 || upstream.status === 403 ? 'olostep_unauthorized'
-        : upstream.status === 429 ? 'olostep_rate_limited'
-        : 'olostep_upstream_' + upstream.status;
-      return res.status(502).json({ error, upstream_status: upstream.status });
-    }
-    const data = await upstream.json();
-    const result = data && data.result ? data.result : {};
-    const rawLinks = Array.isArray(result.links) ? result.links : [];
-    /* Filter unsafe sources first, map once, then deduplicate by canonical URL, rank by
-       relevance and authority, and only then cap: junk, duplicates and unrelated hits must
-       not consume one of the 5 result slots. */
-    const seen = Object.create(null);
-    const ranked = [];
-    for (const x of rawLinks) {
-      const url = safeUrl(x && x.url);
-      if (!url) continue;
-      const key = canonical(url);
-      if (!key || seen[key]) continue;
-      seen[key] = 1;
-      const title = String(x.title || '').replace(/\s+/g, ' ').trim().slice(0, 240);
-      const description = String(x.description || x.snippet || '').replace(/\s+/g, ' ').trim().slice(0, 700);
-      const body = String(x.markdown_content || x.text_content || '').replace(/\s+/g, ' ').trim();
-      ranked.push({
-        title: title || new URL(url).hostname.replace(/^www\./, ''),
-        url,
-        description,
-        excerpt: (description || body).slice(0, 320),
-        content: body.slice(0, 1800),
-        rank: authorityScore(url) * 2 + relevanceScore({ title, description }, query) * 3
-      });
-    }
-    ranked.sort((a, b) => b.rank - a.rank);
-    const links = ranked.slice(0, 5).map(l => ({ title: l.title, url: l.url, description: l.description, excerpt: l.excerpt, content: l.content }));
-    return res.status(200).json({ ok: true, provider: 'Olostep', search_id: data.id || null, links, count: links.length });
-  } catch (e) {
-    return res.status(e && e.name === 'AbortError' ? 504 : 502).json({ error: e && e.name === 'AbortError' ? 'olostep_timeout' : 'olostep_failed' });
-  } finally { clearTimeout(timer); }
+
+  const key = keyOf(query);
+
+  /* A repeated question inside the TTL costs nothing: the model sometimes re-asks after a
+     slow first answer, and that retry must not pay provider latency twice. */
+  const hit = memo.get(key);
+  if (hit && Date.now() - hit.at < MEMO_TTL_MS) {
+    return res.status(hit.status).json(Object.assign({}, hit.payload, {
+      cached: true,
+      timings: Object.assign({}, hit.payload.timings, { total_ms: 0, attempts: 0, retries: 0, cache_age_ms: Date.now() - hit.at })
+    }));
+  }
+
+  /* Concurrent identical research shares one provider call instead of racing several. */
+  let job = pending.get(key), leader = false;
+  if (!job) {
+    leader = true;
+    job = research(query).then(out => {
+      if (out.cacheable) {
+        memo.set(key, { at: Date.now(), status: out.status, payload: out.body });
+        if (memo.size > MEMO_MAX) memo.delete(memo.keys().next().value);
+      }
+      return out;
+    }).catch(() => ({ status: 502, body: { error: 'olostep_failed', partial: false } }))
+      .then(out => { pending.delete(key); return out; });
+    pending.set(key, job);
+  }
+  const out = await job;
+  const body = leader ? out.body : Object.assign({}, out.body, { shared: true });
+  return res.status(out.status).json(body);
 };

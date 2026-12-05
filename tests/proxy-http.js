@@ -69,6 +69,7 @@ global.fetch = async (url, opts) => {
     });
   }
   if (b.reject) { const e = new Error(b.reject); if (b.name) e.name = b.name; throw e; }
+  if (b.delay) await new Promise(r => setTimeout(r, b.delay));
   return ok(b.status || 200, b.body === undefined ? {} : b.body);
 };
 
@@ -168,6 +169,19 @@ const researchLinks = {
   }
 };
 
+/* A full five-source answer, for the latency, retry and cache cases. */
+const researchFive = {
+  id: 'srch_five',
+  result: {
+    links: [0, 1, 2, 3, 4].map(i => ({
+      url: 'https://science.nasa.gov/mission-' + i,
+      title: 'Science mission ' + i,
+      description: 'Radar and spectrometer instruments for mission ' + i,
+      markdown_content: 'Content for mission ' + i
+    }))
+  }
+};
+
 /* ---------------- main ---------------- */
 
 (async () => {
@@ -245,9 +259,14 @@ const researchLinks = {
     assert.strictEqual(r.body.links[1].title, 'esa.int', 'falls back to hostname without www.');
     const sent = JSON.parse(calls[0].opts.body);
     assert.strictEqual(calls[0].url, 'https://api.olostep.com/v1/searches');
-    assert.deepStrictEqual(Object.keys(sent).sort(), ['include_domains', 'limit', 'query', 'scrape_options']);
+    assert.deepStrictEqual(Object.keys(sent).sort(), ['fast_mode', 'include_domains', 'limit', 'query', 'scrape_options']);
     assert.strictEqual(sent.limit, 5);
+    assert.strictEqual(sent.fast_mode, true, 'direct low-latency search, no wider expansion pass');
     assert.deepStrictEqual(sent.scrape_options.formats, ['markdown']);
+    assert.strictEqual(sent.scrape_options.timeout, 6, 'per-page scrape budget is bounded well under the request budget');
+    assert.strictEqual(r.body.partial, true, 'two of five slots filled is a partial answer');
+    assert.strictEqual(r.body.partial_reason, 'fewer_sources');
+    assert(r.body.timings && r.body.timings.attempts === 1 && r.body.timings.retries === 0, 'timings report one attempt');
     assert(sent.include_domains.indexOf('nasa.gov') >= 0, 'authoritative domains requested');
     assert.strictEqual(calls[0].opts.headers.Authorization, 'Bearer ' + KEY_R, 'key is sent server-side only');
   });
@@ -324,28 +343,146 @@ const researchLinks = {
     reset([{ status: 429, body: {} }]);
     r = await request('POST', '/api/research', { body: { query: 'launch window analysis' } });
     assert.strictEqual(r.status, 502); assert.strictEqual(r.body.error, 'olostep_rate_limited'); assert.strictEqual(r.body.upstream_status, 429);
-    reset([{ status: 500, body: {} }]);
+    /* A 5xx is transient, so the proxy retries once: both attempts must fail before it reports. */
+    reset([{ status: 500, body: {} }, { status: 500, body: {} }]);
     r = await request('POST', '/api/research', { body: { query: 'launch window analysis' } });
     assert.strictEqual(r.status, 502); assert.strictEqual(r.body.error, 'olostep_upstream_500');
+    assert.strictEqual(r.body.timings.attempts, 2, 'one retry, then the failure is reported');
     reset([{ status: 200, body: { __badjson: true } }]);
     r = await request('POST', '/api/research', { body: { query: 'launch window analysis' } });
     assert.strictEqual(r.status, 502); assert.strictEqual(r.body.error, 'olostep_failed');
-    reset([{ reject: 'getaddrinfo ENOTFOUND api.olostep.com' }]);
+    reset([{ reject: 'getaddrinfo ENOTFOUND api.olostep.com' }, { reject: 'getaddrinfo ENOTFOUND api.olostep.com' }]);
     r = await request('POST', '/api/research', { body: { query: 'launch window analysis' } });
     assert.strictEqual(r.status, 502); assert.strictEqual(r.body.error, 'olostep_failed');
+    assert.strictEqual(r.body.timings.attempts, 2, 'a network failure is retried once');
   });
 
-  /* Set SKIP_SLOW=1 to skip the two real-time abort waits while iterating. */
-  if (process.env.SKIP_SLOW === '1') console.log('skip stalled Olostep timeout (SKIP_SLOW=1)');
-  else await t('stalled Olostep call aborts at 35 s and returns 504 olostep_timeout', async () => {
-    reset([{ hang: true }]);
+  await t('slow but successful research still returns its sources', async () => {
+    reset([{ status: 200, body: researchFive, delay: 1200 }]);
     process.env.OLOSTEP_API_KEY = KEY_R;
     const t0 = Date.now();
-    const r = await request('POST', '/api/research', { body: { query: 'timeout behaviour probe' } });
+    const r = await request('POST', '/api/research', { body: { query: 'slow provider still answers mission' } });
+    const dt = Date.now() - t0;
+    assert.strictEqual(r.status, 200);
+    assert.strictEqual(r.body.count, 5);
+    assert.strictEqual(r.body.partial, false, 'five sources is a complete answer');
+    assert(r.body.timings.attempts === 1, 'one attempt');
+    assert(dt >= 1100 && dt < 5000, 'took ' + dt + ' ms');
+  });
+
+  await t('a 5xx is retried once and then succeeds', async () => {
+    reset([{ status: 503, body: {} }, { status: 200, body: researchFive }]);
+    process.env.OLOSTEP_API_KEY = KEY_R;
+    const r = await request('POST', '/api/research', { body: { query: 'transient five hundred retry probe' } });
+    assert.strictEqual(r.status, 200);
+    assert.strictEqual(r.body.count, 5);
+    assert.strictEqual(r.body.timings.attempts, 2, 'retried exactly once');
+    assert.strictEqual(r.body.timings.retries, 1);
+    assert.strictEqual(calls.length, 2);
+  });
+
+  await t('a 5xx twice is reported, not retried forever', async () => {
+    reset([{ status: 503, body: {} }, { status: 503, body: {} }, { status: 200, body: researchFive }]);
+    process.env.OLOSTEP_API_KEY = KEY_R;
+    const r = await request('POST', '/api/research', { body: { query: 'provider down twice probe' } });
+    assert.strictEqual(r.status, 502);
+    assert.strictEqual(r.body.error, 'olostep_upstream_503');
+    assert.strictEqual(r.body.timings.attempts, 2);
+    assert.strictEqual(calls.length, 2, 'the third scripted answer is never consumed');
+    assert.strictEqual(r.body.partial, false);
+    assert(!('links' in r.body), 'a failed research never returns links');
+  });
+
+  await t('credentials failure and rate limiting are never retried', async () => {
+    process.env.OLOSTEP_API_KEY = KEY_R;
+    for (const [status, error] of [[401, 'olostep_unauthorized'], [403, 'olostep_unauthorized'], [429, 'olostep_rate_limited']]) {
+      reset([{ status, body: {} }, { status: 200, body: researchFive }]);
+      const r = await request('POST', '/api/research', { body: { query: 'no retry for ' + status + ' probe' } });
+      assert.strictEqual(r.status, 502);
+      assert.strictEqual(r.body.error, error);
+      assert.strictEqual(calls.length, 1, status + ' must not be retried');
+      assert.strictEqual(r.body.timings.attempts, 1);
+    }
+  });
+
+  await t('malformed provider JSON is reported once and not retried', async () => {
+    reset([{ status: 200, body: { __badjson: true } }, { status: 200, body: researchFive }]);
+    process.env.OLOSTEP_API_KEY = KEY_R;
+    const r = await request('POST', '/api/research', { body: { query: 'malformed json from provider probe' } });
+    assert.strictEqual(r.status, 502);
+    assert.strictEqual(r.body.error, 'olostep_failed');
+    assert.strictEqual(calls.length, 1, 'a parse failure is not a transient transport failure');
+  });
+
+  await t('partial results are returned and labelled, never padded', async () => {
+    reset([{ status: 200, body: { id: 'srch_p', result: { links: [
+      { url: 'https://nasa.gov/a', title: 'Radar instrument', description: 'radar' },
+      { url: 'https://esa.int/b', title: 'Spectrometer instrument', description: 'spectrometer' },
+      { url: 'https://arxiv.org/c', title: 'Orbital power budget', description: 'power' }
+    ] } } }]);
+    process.env.OLOSTEP_API_KEY = KEY_R;
+    const r = await request('POST', '/api/research', { body: { query: 'partial radar spectrometer orbital power' } });
+    assert.strictEqual(r.status, 200);
+    assert.strictEqual(r.body.ok, true);
+    assert.strictEqual(r.body.count, 3);
+    assert.strictEqual(r.body.partial, true);
+    assert.strictEqual(r.body.partial_reason, 'fewer_sources');
+    assert.strictEqual(r.body.links.length, 3, 'no fabricated fourth and fifth source');
+    assert(r.body.links.every(l => l.url && l.title && typeof l.excerpt === 'string'), 'each source keeps its url, title and excerpt');
+  });
+
+  await t('an answer with no usable source is empty success, not a failed request', async () => {
+    reset([{ status: 200, body: { result: { links: [{ url: 'javascript:alert(1)' }] } } }]);
+    process.env.OLOSTEP_API_KEY = KEY_R;
+    const r = await request('POST', '/api/research', { body: { query: 'no usable source probe mission' } });
+    assert.strictEqual(r.status, 200);
+    assert.strictEqual(r.body.count, 0);
+    assert.strictEqual(r.body.partial, true);
+    assert.strictEqual(r.body.partial_reason, 'no_usable_sources');
+    assert(/empty/.test(r.body.note || ''), 'the note tells the agent research came back empty');
+    assert.strictEqual(calls.length, 1);
+  });
+
+  await t('repeated timeouts exhaust the retry budget and report a timeout', async () => {
+    reset([{ hang: true }, { hang: true }]);
+    process.env.OLOSTEP_API_KEY = KEY_R;
+    const t0 = Date.now();
+    const r = await request('POST', '/api/research', { body: { query: 'timeout behaviour probe two' } });
     const dt = Date.now() - t0;
     assert.strictEqual(r.status, 504);
     assert.strictEqual(r.body.error, 'olostep_timeout');
-    assert(dt >= 34000 && dt < 42000, 'aborted near 35 s, took ' + dt + ' ms');
+    assert.strictEqual(r.body.timings.attempts, 2, 'exactly one retry');
+    assert.strictEqual(calls.length, 2);
+    assert(dt < 30000, 'always inside the request budget, took ' + dt + ' ms');
+    assert(dt > 20000, 'the retry really waited for both attempts, took ' + dt + ' ms');
+  });
+
+  await t('identical concurrent research shares one provider call', async () => {
+    reset([{ status: 200, body: researchFive, delay: 600 }]);
+    process.env.OLOSTEP_API_KEY = KEY_R;
+    const q = { body: { query: 'concurrent identical research question' } };
+    const rs = await Promise.all([
+      request('POST', '/api/research', q),
+      request('POST', '/api/research', q),
+      request('POST', '/api/research', q)
+    ]);
+    assert(rs.every(r => r.status === 200 && r.body.count === 5), rs.map(r => r.status + ':' + r.body.count).join(','));
+    assert.strictEqual(calls.length, 1, 'one provider request, not three');
+    assert.strictEqual(rs.filter(r => r.body.shared).length, 2, 'the followers say they shared the answer');
+  });
+
+  await t('a repeated question inside the TTL costs no provider call', async () => {
+    reset([{ status: 200, body: researchFive }]);
+    process.env.OLOSTEP_API_KEY = KEY_R;
+    const q = { body: { query: 'cached research question for reuse' } };
+    const first = await request('POST', '/api/research', q);
+    const second = await request('POST', '/api/research', { body: { query: '  Cached   research question for  reuse ' } });
+    assert.strictEqual(first.body.cached, undefined);
+    assert.strictEqual(second.status, 200);
+    assert.strictEqual(second.body.cached, true, 'normalised query hits the cache');
+    assert.strictEqual(second.body.count, 5);
+    assert.strictEqual(second.body.timings.attempts, 0);
+    assert.strictEqual(calls.length, 1, 'only the first request reached the provider');
   });
 
   await t('per-IP rate limit allows 30 requests then returns 429', async () => {

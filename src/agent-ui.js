@@ -143,11 +143,18 @@
   setBudget:v=>B.setBudget(v),
   applyDesign:b=>B.applyDesign(b),
   launch:()=>B.launchAndWait({speed:6}),
+  // Bounded client wait: the proxy keeps its own budget, and a stuck request must surface as
+  // a research error rather than freezing the run.
   researchMission:async query=>{
-   const r=await fetch('/api/research',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({query})});
-   let j=null;try{j=await r.json();}catch(e){}
-   if(!r.ok||!j||!j.ok)throw new Error((j&&j.message)|| (j&&j.error)||('olostep_http_'+r.status));
-   return j;
+   const ac=new AbortController(),timer=setTimeout(()=>ac.abort(),40000);
+   try{
+    const r=await fetch('/api/research',{method:'POST',signal:ac.signal,headers:{'Content-Type':'application/json'},body:JSON.stringify({query})});
+    let j=null;try{j=await r.json();}catch(e){}
+    if(!r.ok||!j||!j.ok)throw new Error((j&&j.message)||(j&&j.error)||('olostep_http_'+r.status));
+    return j;
+   }catch(e){
+    throw new Error(e&&e.name==='AbortError'?'olostep_timeout':(e&&e.message)||'olostep_failed');
+   }finally{clearTimeout(timer);}
   }
  };
  // Offline mode must not touch the network: it gets no research tool at all, and says so.
