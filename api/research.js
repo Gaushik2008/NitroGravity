@@ -16,6 +16,7 @@ const ATTEMPT_MS = 30000;       // Olostep may take longer than a short request 
 const MAX_ATTEMPTS = 1;         // search is billable; never duplicate a timed-out search
 const MIN_ATTEMPT_MS = 1500;    // do not start an attempt with less budget than this
 const MAX_SOURCES = 5;
+const SEARCH_LIMIT = 3;
 
 /* --- result cache --------------------------------------------------------- */
 const MEMO_TTL_MS = 120000, MEMO_MAX = 40;
@@ -121,7 +122,7 @@ async function callProvider(query, ms) {
       method: 'POST', signal: ac.signal,
       headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + KEY() },
       /* Fast links-only discovery: keep the provider's work small; scrape only selected URLs later. */
-      body: JSON.stringify({ query, limit: MAX_SOURCES, fast_mode: true })
+      body: JSON.stringify({ query, limit: SEARCH_LIMIT, fast_mode: true })
     });
     if (!upstream.ok) {
       const status = upstream.status;
