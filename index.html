@@ -368,12 +368,10 @@ body:has(#app.hero) #ref{display:none}
  html{scroll-behavior:auto}.pk-ph img:first-child,#ref img:first-child{opacity:1}
 }
 /* Mission Control AI panel. Mirrors the Mission setup drawer so the two feel like one product. */
-body:has(#agent:not([hidden])) #app{grid-template-columns:var(--peekw) minmax(0,1fr);gap:12px}
-body:has(#agent:not([hidden])) #app.hero{grid-template-columns:calc(var(--peekw) + 12px) minmax(0,1fr);gap:0}
-body:has(#agent:not([hidden])) #ref{display:none}
+body:has(#agent:not([hidden])) #app,body:has(#agent:not([hidden])) #app.hero{grid-template-columns:var(--sbw) var(--peekw) minmax(0,1fr)}
 #agent{position:fixed;inset:0;z-index:31;pointer-events:none}
 .ag-scrim{display:none;position:absolute;inset:0;background:rgba(3,6,12,.66);backdrop-filter:blur(4px)}
-.ag-pan{pointer-events:auto;position:absolute;top:76px;left:12px;bottom:12px;width:var(--peekw);background:var(--surface);border:1px solid var(--line2);border-radius:var(--r);display:flex;flex-direction:column;min-height:0;overflow:hidden;box-shadow:0 40px 100px -20px rgba(0,0,0,.9);animation:pkin .32s var(--ease)}
+.ag-pan{pointer-events:auto;position:absolute;top:0;left:var(--sbw);bottom:0;width:var(--peekw);background:var(--surface);border-right:1px solid var(--line);transition:left .28s var(--ease);display:flex;flex-direction:column;min-height:0;overflow:hidden;animation:pkin .32s var(--ease)}
 .ag-h{padding:14px 14px 14px 20px;display:flex;justify-content:space-between;gap:12px;align-items:center;border-bottom:1px solid var(--line)}
 .ag-h h3{margin:0;font:500 18px/1.2 var(--serif);letter-spacing:-.005em}.ag-h p{margin:3px 0 0;color:var(--muted);font-size:12px}
 .ag-x{background:none;border:1px solid transparent;color:var(--muted);border-radius:10px;width:32px;height:32px;font-size:19px;line-height:1;flex:none;transition:background .2s}
@@ -426,7 +424,7 @@ body:has(#agent:not([hidden])) #ref{display:none}
 
 @media (max-width:900px){
  .ag-scrim{display:block}
- .ag-pan{top:auto;left:0;right:0;bottom:0;width:auto;height:min(88dvh,720px);border-radius:var(--r) var(--r) 0 0;animation:none}
+ .ag-pan{top:auto;left:0;border-right:0;border-top:1px solid var(--line2);right:0;bottom:0;width:auto;height:min(88dvh,720px);border-radius:var(--r) var(--r) 0 0;animation:none}
  body:has(#agent:not([hidden])) #app,body:has(#agent:not([hidden])) #app.hero{grid-template-columns:none;gap:0}
 }
 @media (prefers-reduced-motion:reduce){.ag-trace li,.ag-pan{animation:none}.ag-trace .nm.run::after{animation:none}}
@@ -2499,11 +2497,12 @@ window.__ngBridge=(function(){
 
  function openPanel(){
   const pk=$('#peek'); if(pk)pk.hidden=true;
-  $('#agent').hidden=false; $('#nv-agent').setAttribute('aria-pressed','true');
+  $('#agent').hidden=false; press(true);
   if(!$('#ag-brief').value)$('#ag-brief').focus();
   if(llmInfo===null)health();
  }
- function closePanel(){$('#agent').hidden=true;$('#nv-agent').setAttribute('aria-pressed','false');}
+ function closePanel(){$('#agent').hidden=true;press(false);}
+ function press(v){document.querySelectorAll('[data-ag=toggle]').forEach(x=>x.setAttribute('aria-pressed',String(v)));}
  // The probe must not report "no model" while it is still in flight, or a run started during
  // the probe would silently drop to the local solver. Callers await the same promise.
  async function health(){
@@ -2702,10 +2701,12 @@ window.__ngBridge=(function(){
  }
 
  function mount(){
-  const nav=$('#nav nav'),mute=$('#mute');
-  const b=el('button');b.id='nv-agent';b.dataset.ag='toggle';b.setAttribute('aria-pressed','false');b.title='Mission Control AI';
-  b.appendChild(document.createTextNode('AI'));b.appendChild(el('span','lg',' agent'));
-  nav.insertBefore(b,mute);
+  const ico='<svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 2l1.6 4.4L15 8l-4.4 1.6L9 14l-1.6-4.4L3 8l4.4-1.6z"/></svg>';
+  const side=$('.sb-nav');
+  if(side){const b=el('button');b.id='nv-agent';b.dataset.ag='toggle';b.setAttribute('aria-pressed','false');b.title='Mission Control AI';
+   b.innerHTML=ico+'<span class="sb-lbl">AI agent</span>';side.appendChild(b);}
+  const mn=$('#mnav nav');
+  if(mn){const m=el('button',null,'AI');m.id='nv-agent-m';m.dataset.ag='toggle';m.setAttribute('aria-pressed','false');m.title='Mission Control AI';mn.insertBefore(m,mn.querySelector('.mute'));}
   const row=$('.cta-row');
   if(row){const c=el('button','cta ghost','Ask Mission Control AI');c.dataset.ag='open';row.appendChild(c);}
   const ex=$('#ag-ex');

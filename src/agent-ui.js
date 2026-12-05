@@ -23,11 +23,12 @@
 
  function openPanel(){
   const pk=$('#peek'); if(pk)pk.hidden=true;
-  $('#agent').hidden=false; $('#nv-agent').setAttribute('aria-pressed','true');
+  $('#agent').hidden=false; press(true);
   if(!$('#ag-brief').value)$('#ag-brief').focus();
   if(llmInfo===null)health();
  }
- function closePanel(){$('#agent').hidden=true;$('#nv-agent').setAttribute('aria-pressed','false');}
+ function closePanel(){$('#agent').hidden=true;press(false);}
+ function press(v){document.querySelectorAll('[data-ag=toggle]').forEach(x=>x.setAttribute('aria-pressed',String(v)));}
  // The probe must not report "no model" while it is still in flight, or a run started during
  // the probe would silently drop to the local solver. Callers await the same promise.
  async function health(){
@@ -226,10 +227,12 @@
  }
 
  function mount(){
-  const nav=$('#nav nav'),mute=$('#mute');
-  const b=el('button');b.id='nv-agent';b.dataset.ag='toggle';b.setAttribute('aria-pressed','false');b.title='Mission Control AI';
-  b.appendChild(document.createTextNode('AI'));b.appendChild(el('span','lg',' agent'));
-  nav.insertBefore(b,mute);
+  const ico='<svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 2l1.6 4.4L15 8l-4.4 1.6L9 14l-1.6-4.4L3 8l4.4-1.6z"/></svg>';
+  const side=$('.sb-nav');
+  if(side){const b=el('button');b.id='nv-agent';b.dataset.ag='toggle';b.setAttribute('aria-pressed','false');b.title='Mission Control AI';
+   b.innerHTML=ico+'<span class="sb-lbl">AI agent</span>';side.appendChild(b);}
+  const mn=$('#mnav nav');
+  if(mn){const m=el('button',null,'AI');m.id='nv-agent-m';m.dataset.ag='toggle';m.setAttribute('aria-pressed','false');m.title='Mission Control AI';mn.insertBefore(m,mn.querySelector('.mute'));}
   const row=$('.cta-row');
   if(row){const c=el('button','cta ghost','Ask Mission Control AI');c.dataset.ag='open';row.appendChild(c);}
   const ex=$('#ag-ex');
