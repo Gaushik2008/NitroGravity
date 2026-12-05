@@ -15,7 +15,7 @@ const BUDGET_MS = 34000;        // leave 11s of headroom inside maxDuration 4500
 const ATTEMPT_MS = 30000;       // Olostep may take longer than a short request timeout
 const MAX_ATTEMPTS = 1;         // search is billable; never duplicate a timed-out search
 const MIN_ATTEMPT_MS = 1500;    // do not start an attempt with less budget than this
-const MAX_SOURCES = 5;
+const MAX_SOURCES = 3;
 
 /* --- result cache --------------------------------------------------------- */
 const MEMO_TTL_MS = 120000, MEMO_MAX = 40;
@@ -84,7 +84,7 @@ function relevanceScore(link, query) {
 
 /* Filter unsafe sources first, map once, then deduplicate by canonical URL, rank by
    relevance and authority, and only then cap: junk, duplicates and unrelated hits must
-   not consume one of the 5 result slots. */
+   not consume one of the 3 result slots. */
 function rankLinks(rawLinks, query) {
   const seen = Object.create(null);
   const ranked = [];
@@ -120,8 +120,8 @@ async function callProvider(query, ms) {
     const upstream = await fetch(SEARCH_URL, {
       method: 'POST', signal: ac.signal,
       headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + KEY() },
-      /* Use only documented Search fields; no inline scraping or undocumented mode flags. */
-      body: JSON.stringify({ query, limit: MAX_SOURCES })
+      /* Fast links-only discovery: keep the provider's work small; scrape only selected URLs later. */
+      body: JSON.stringify({ query, limit: MAX_SOURCES, fast_mode: true })
     });
     if (!upstream.ok) {
       const status = upstream.status;
