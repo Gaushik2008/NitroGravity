@@ -708,7 +708,7 @@ function parseDest(t){t=(t||'').toLowerCase();return /geo|gto|stationary|35/.tes
 function parsePurp(t){t=(t||'').toLowerCase();return /weather|climate|forecast|storm|monsoon/.test(t)?'weather':/comm|tv|internet|broadcast|telecom/.test(t)?'comms':/earth|imag|survey|map|agri|ocean/.test(t)?'earth':/crew|human|astronaut|passenger/.test(t)?'crew':/nav|gps|position/.test(t)?'nav':/science|astro|telescope|research|space/.test(t)?'science':t.trim()?'tech':null;}
 const MCOL={'Aluminium':'#9fb3c8','Iron':'#d5dce5','Chromium':'#7fb6c9','Nickel':'#b8c2a6','Titanium':'#7a8496','Carbon fibre':'#4a5262','Epoxy resin':'#c28f5a','Copper':'#d98b5f','Lithium':'#c084fc','Silicon':'#e0c870','Vanadium':'#86efac','Ceramic':'#e0a06a','Stainless steel':'#d5dce5','Magnesium':'#fca5a5'};
 const colOf=n=>MCOL[n]||'#64748b';
-const VT={yes:'Suits',maybe:'Maybe',no:'Poor fit'};
+const VT={yes:'Good fit',maybe:'Maybe',no:'Poor fit'};
 const fmt=n=>Math.round(n).toLocaleString('en-US');
 function plan(){return recommend({dest:parseDest(mission.dest),purp:parsePurp(mission.purp),payload:mission.payload,budget:build.budget});}
 function parseMat(t){t=(t||'').toLowerCase();if(MATS.user&&t.trim()&&t.indexOf(MATS.user.n.toLowerCase())>=0)return 'user';return /lith/.test(t)?'al-lithium':/custom|blend|mix/.test(t)?'custom':/steel|iron/.test(t)?'steel':/titan/.test(t)?'titanium':/carbon|compos|cfrp|fib/.test(t)?'cfrp':/print|3d|additive/.test(t)?'printed':/reclaim|scrap|recycl|reuse/.test(t)?'reclaimed':/alum/.test(t)?'al-standard':null;}

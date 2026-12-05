@@ -50,19 +50,46 @@ const USES=[
  {use:'Prototypes and test articles',pick:['printed','reclaimed'],why:'Fastest and cheapest to build, but not for maximum load.'}
 ];
 const WORLD_TIP={earth:'Thick air heats the vehicle at max-Q, so heat tolerance matters. Avoid composites on hot sections.',moon:'No air means no aerodynamic heating. Favour the lightest materials and spend the savings on payload.',mars:'Thin air gives mild heating and low drag. Light, cheap structure works well.'};
-function suitability(key,b){
- const bb=clone(b);bb.mat=key;const f=runHeadless(bb);const d=f.d,m=MATS[key];const budget=d.gates.budget.limit;const R=[];
- const heatReq=.6+f.maxQ/40000;
- R.push(d.gates.struct.pass?{k:'ok',t:'Strength: holds '+d.limit.toFixed(1)+' g, the design needs '+d.loadG.toFixed(1)+' g.'}:{k:'bad',t:'Strength: only holds '+d.limit.toFixed(1)+' g but the design loads '+d.loadG.toFixed(1)+' g.'});
- R.push(m.h>=heatReq?{k:'ok',t:'Heat: tolerance x'+m.h.toFixed(2)+' covers the x'+heatReq.toFixed(2)+' needed here.'}:(m.h>=heatReq*.85?{k:'warn',t:'Heat: tolerance x'+m.h.toFixed(2)+' is close to the x'+heatReq.toFixed(2)+' needed. Watch hot sections.'}:{k:'bad',t:'Heat: tolerance x'+m.h.toFixed(2)+' is below the x'+heatReq.toFixed(2)+' needed.'}));
- const share=d.cost/budget;
- R.push(share<=.6?{k:'ok',t:'Cost: uses '+Math.round(share*100)+'% of the budget.'}:share<=1?{k:'warn',t:'Cost: uses '+Math.round(share*100)+'% of the budget, little headroom.'}:{k:'bad',t:'Cost: '+Math.round(share*100)+'% of the budget. Over budget.'});
- R.push(d.gates.twr.pass&&d.gates.mass.pass?{k:'ok',t:'Mass: '+Math.round(d.mass)+' kg, thrust-to-weight '+d.twr.toFixed(2)+'.'}:{k:'bad',t:'Mass: '+Math.round(d.mass)+' kg gives thrust-to-weight '+d.twr.toFixed(2)+'. Fails the pad rules.'});
- R.push(f.outcome==='SUBORBITAL'?{k:'bad',t:'Ascent: runs out of delta-v at '+(f.maxY/1000).toFixed(0)+' km.'}:{k:'ok',t:'Ascent: reaches '+(f.maxY/1000).toFixed(0)+' km.'});
- R.push(d.days<=30?{k:'ok',t:'Build time: '+d.days.toFixed(0)+' days.'}:d.days<=45?{k:'warn',t:'Build time: '+d.days.toFixed(0)+' days, slow.'}:{k:'bad',t:'Build time: '+d.days.toFixed(0)+' days, too slow.'});
- const bad=R.filter(x=>x.k==='bad').length,warn=R.filter(x=>x.k==='warn').length;
- return {verdict:bad?'no':warn?'maybe':'yes',score:100-bad*30-warn*10,reasons:R,d,f};
+/* Material verdicts judge the MATERIAL. A check that fails the same way for every material (pad rules, ascent)
+   is a design problem, so it is shown as a note and not counted against any one material. The rest is a graded score. */
+let _suit={k:null,v:null};
+function suitAll(b){
+ const sk=JSON.stringify([b.counts,b.crew,b.budget,b.world,b.comp,MATS.user?[MATS.user.m,MATS.user.c,MATS.user.t,MATS.user.s,MATS.user.h]:0]);
+ if(_suit.k===sk) return _suit.v;
+ const keys=Object.keys(MATS),raw={},budget=b.budget||DEFAULT_BUDGET;
+ for(const k of keys){const bb=clone(b);bb.mat=k;raw[k]=runHeadless(bb);}
+ const anyReach=keys.some(k=>raw[k].maxY>=TARGET_ALT),anyPad=keys.some(k=>raw[k].d.gates.twr.pass&&raw[k].d.gates.mass.pass),anyBudget=keys.some(k=>raw[k].d.cost<=raw[k].d.gates.budget.limit);
+ const out={};
+ for(const k of keys){
+  const f=raw[k],d=f.d,m=MATS[k],R=[],sc={};
+  const heatReq=.6+f.maxQ/40000,hr=m.h/heatReq,share=d.cost/budget,margin=d.limit/d.loadG;
+  R.push(d.gates.struct.pass?{k:'ok',t:'Strength: holds '+d.limit.toFixed(1)+' g, the design needs '+d.loadG.toFixed(1)+' g.'}:{k:'bad',t:'Strength: only holds '+d.limit.toFixed(1)+' g but the design loads '+d.loadG.toFixed(1)+' g.'});
+  R.push(hr>=1?{k:'ok',t:'Heat: tolerance x'+m.h.toFixed(2)+' covers the x'+heatReq.toFixed(2)+' needed here.'}:(hr>=.85?{k:'warn',t:'Heat: tolerance x'+m.h.toFixed(2)+' is close to the x'+heatReq.toFixed(2)+' needed. Watch hot sections.'}:{k:'bad',t:'Heat: tolerance x'+m.h.toFixed(2)+' is below the x'+heatReq.toFixed(2)+' needed.'}));
+  R.push(share<=.6?{k:'ok',t:'Cost: uses '+Math.round(share*100)+'% of the budget.'}:share<=1?{k:'warn',t:'Cost: uses '+Math.round(share*100)+'% of the budget, little headroom.'}:(anyBudget?{k:'bad',t:'Cost: '+Math.round(share*100)+'% of the budget. Over budget, other materials fit.'}:{k:'info',t:'Cost: '+Math.round(share*100)+'% of the budget with every material. Raise the budget or trim the design.'}));
+  const padOk=d.gates.twr.pass&&d.gates.mass.pass;
+  R.push(padOk?{k:'ok',t:'Mass: '+Math.round(d.mass)+' kg, thrust-to-weight '+d.twr.toFixed(2)+'.'}:(anyPad?{k:'bad',t:'Mass: '+Math.round(d.mass)+' kg gives thrust-to-weight '+d.twr.toFixed(2)+'. Fails the pad rules, other materials pass.'}:{k:'info',t:'Mass: thrust-to-weight is '+d.twr.toFixed(2)+' with every material. Add thrust or cut mass in the design.'}));
+  const reach=f.maxY>=TARGET_ALT;
+  R.push(reach?{k:'ok',t:'Ascent: reaches '+(f.maxY/1000).toFixed(0)+' km.'}:(anyReach?{k:'bad',t:'Ascent: only '+(f.maxY/1000).toFixed(0)+' km, other materials reach orbit.'}:{k:'info',t:'Ascent: '+(f.maxY/1000).toFixed(0)+' km. No material reaches orbit with this design, so add propellant or thrust.'}));
+  R.push(d.days<=30?{k:'ok',t:'Build time: '+d.days.toFixed(0)+' days.'}:d.days<=45?{k:'warn',t:'Build time: '+d.days.toFixed(0)+' days, slow.'}:{k:'bad',t:'Build time: '+d.days.toFixed(0)+' days, too slow.'});
+  const cl=(v,a,c)=>Math.max(a,Math.min(c,v));
+  sc.strength=cl(margin-1,0,1); sc.heat=cl((hr-.7)/.5,0,1); sc.cost=share>1?0:cl(1-(share-.35)/.65*.8,0,1);
+  sc.mass=cl((1.5-m.m)/.8,0,1); sc.time=cl(1-(d.days-25)/28,0,1); sc.ascent=anyReach?cl(f.maxY/TARGET_ALT,0,1):1;
+  const score=Math.round(100*(.25*sc.strength+.20*sc.heat+.20*sc.cost+.15*sc.mass+.10*sc.time+.10*sc.ascent));
+  const bad=R.filter(x=>x.k==='bad').length,warn=R.filter(x=>x.k==='warn').length;
+  out[k]={verdict:(bad||score<45)?'no':(warn||score<72)?'maybe':'yes',score:score,reasons:R,d:d,f:f};
+ }
+ /* keep the verdicts comparative: when every material fails, the closest one is a Maybe; when every one passes, the weakest is a Maybe */
+ const vals=keys.map(k=>out[k]);
+ if(vals.every(o=>o.verdict==='no')){
+  const fit=o=>o.score+(o.d.gates.twr.pass&&o.d.gates.mass.pass?20:0)+(o.f.maxY>=TARGET_ALT?20:0);
+  const cand=vals.filter(o=>o.reasons.filter(x=>x.k==='bad').length<=1).sort((a,b)=>fit(b)-fit(a))[0];
+  if(cand){cand.verdict='maybe';cand.reasons.unshift({k:'info',t:'Closest of the materials here, but still short on one requirement.'});}
+ }else if(vals.length>2&&vals.every(o=>o.verdict==='yes')){
+  const w=vals.slice().sort((a,b)=>a.score-b.score)[0];w.verdict='maybe';w.reasons.unshift({k:'info',t:'Works, but is the weakest of the options here.'});
+ }
+ _suit={k:sk,v:out};return out;
 }
+function suitability(key,b){return suitAll(b)[key];}
 
 /* ---------- mission planner (all launches start from Earth) ---------- */
 const DESTS={leo:{n:'Low Earth orbit',dv:9.4,alt:'400 km',note:'Fastest and cheapest. Weather, imaging and crew vehicles.'},sso:{n:'Sun-synchronous orbit',dv:9.8,alt:'700 km',note:'Polar orbit that passes over each place at the same local time.'},gto:{n:'Geostationary transfer',dv:11.8,alt:'35,786 km',note:'Fixed over one spot. Weather and communications.'},moon:{n:'Moon transfer',dv:12.6,alt:'384,400 km',note:'Trans-lunar injection. Needs a high-energy upper stage.'},mars:{n:'Mars transfer',dv:13.2,alt:'55-400 million km',note:'Earth escape plus cruise. Highest energy.'}};
@@ -249,4 +276,4 @@ const EXAMPLES={
  B:{name:'B · Clean orbit',counts:{camera:1,'solar-wing':1,'booster-side':1},mat:'al-standard',crew:4},
  C:{name:'C · Heavy hauler',counts:{'booster-heavy':2,radar:1,spectrometer:1,'solar-wing':1,rtg:1},mat:'al-standard',crew:4}
 };
-if(typeof module!=='undefined') module.exports={recommend,DESTS,PURPS,FUELS,PROPS,suitability,blend,setCustom,USES,WORLD_TIP,CONST,DEF_COMP,DEFAULT_BUDGET,WORLDS,improve,neighbors,evalBuild,runHeadless,advise,EXAMPLES,MATS,userMaterial,validateUserMaterial,PARTS,efficiency,failures,newFlight,stepFlight};
+if(typeof module!=='undefined') module.exports={suitAll,LIM,G0,TARGET_ALT,DT,recommend,DESTS,PURPS,FUELS,PROPS,suitability,blend,setCustom,USES,WORLD_TIP,CONST,DEF_COMP,DEFAULT_BUDGET,WORLDS,improve,neighbors,evalBuild,runHeadless,advise,EXAMPLES,MATS,userMaterial,validateUserMaterial,PARTS,efficiency,failures,newFlight,stepFlight};
