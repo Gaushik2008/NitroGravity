@@ -614,7 +614,7 @@ function renderHero(){const w='earth',c=COPY[w];
  $('#hStrip').innerHTML=c.s.map(x=>'<div><small>'+x[0]+'</small><b>'+x[1]+(x[2]?'<span>'+x[2]+'</span>':'')+'</b></div>').join('');
  $('#wsel').innerHTML='';}
 function setWorld(w){if(mode!=='build')return;document.body.dataset.world='earth';applyWorld('earth');renderHero();renderAll();}
-function setView(v){if(mode!=='build'&&v==='hero')return;view=v;$('#app').classList.toggle('hero',v==='hero');$('#nv-hero').setAttribute('aria-current',String(v==='hero'));$('#nv-build').setAttribute('aria-current',String(v==='build'));
+function setView(v){if(mode!=='build'&&v==='hero')return;view=v;$('#app').classList.toggle('hero',v==='hero');const heroNav=$('#nv-hero'),buildNav=$('#nv-build');if(heroNav)heroNav.setAttribute('aria-current',String(v==='hero'));if(buildNav)buildNav.setAttribute('aria-current',String(v==='build'));
  cam.user=0;cam.pol=v==='hero'?1.42:1.32;cam.dist=v==='hero'?(innerWidth<900?34:24):17;if(v==='build')renderAll();
  setTimeout(resize,30);}
 
