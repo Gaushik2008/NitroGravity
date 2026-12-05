@@ -22,11 +22,11 @@ textarea{width:100%;min-height:120px;resize:vertical;background:#0d1112;border:1
  const host=document.getElementById('view'),status=document.getElementById('status'),generate=document.getElementById('generate'),exportBtn=document.getElementById('export');
  const scene=new THREE.Scene();scene.background=new THREE.Color(0x080e18);scene.fog=new THREE.Fog(0x080e18,25,70);
  const camera=new THREE.PerspectiveCamera(45,1,.1,200);camera.position.set(10,8,13);
- const renderer=new THREE.WebGLRenderer({antialias:true,alpha:false});renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;host.appendChild(renderer.domElement);
+ let renderer=null,webglAvailable=true;try{renderer=new THREE.WebGLRenderer({antialias:true,alpha:false});renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;host.appendChild(renderer.domElement)}catch(webglError){webglAvailable=false;status.textContent='3D VIEWPORT UNAVAILABLE · Controls remain active; enable WebGL or update the browser. '+webglError.message}
  scene.add(new THREE.HemisphereLight(0xbad8ff,0x182235,1.25));const key=new THREE.DirectionalLight(0xffffff,2.2);key.position.set(8,12,10);key.castShadow=true;scene.add(key);const rim=new THREE.PointLight(0x56bfff,2,40);rim.position.set(-8,5,-6);scene.add(rim);
  const grid=new THREE.GridHelper(30,30,0x38506a,0x1d2c40);grid.position.y=-.03;scene.add(grid);
  const root=new THREE.Group();scene.add(root);let current=null,drag=false,px=0,py=0,theta=.7,phi=1.1,radius=18,homeRadius=18;
- function resize(){const w=host.clientWidth,h=host.clientHeight;camera.aspect=w/h;camera.updateProjectionMatrix();renderer.setSize(w,h,false)}new ResizeObserver(resize).observe(host);resize();
+ function resize(){const w=host.clientWidth,h=host.clientHeight;camera.aspect=w/h;camera.updateProjectionMatrix();if(renderer)renderer.setSize(w,h,false)}new ResizeObserver(resize).observe(host);resize();
  function cameraUpdate(){phi=Math.max(.15,Math.min(2.9,phi));camera.position.set(radius*Math.sin(phi)*Math.sin(theta),radius*Math.cos(phi),radius*Math.sin(phi)*Math.cos(theta));camera.lookAt(0,0,0)}
  host.addEventListener('pointerdown',e=>{drag=true;px=e.clientX;py=e.clientY;host.setPointerCapture(e.pointerId)});host.addEventListener('pointerup',()=>drag=false);host.addEventListener('pointermove',e=>{if(!drag)return;theta-=(e.clientX-px)*.008;phi-=(e.clientY-py)*.008;px=e.clientX;py=e.clientY;cameraUpdate()});host.addEventListener('wheel',e=>{radius=Math.max(4,Math.min(45,radius+e.deltaY*.025));cameraUpdate()},{passive:true});cameraUpdate();
  function makeGeometry(p){const [x,y,z]=p.size;switch(p.shape){case'cylinder':return new THREE.CylinderGeometry(x/2,x/2,y,24);case'cone':return new THREE.ConeGeometry(x/2,y,24);case'sphere':return new THREE.SphereGeometry(Math.max(x,y,z)/2,24,16);case'torus':return new THREE.TorusGeometry(x/2,Math.max(.04,z/2),10,32);default:return new THREE.BoxGeometry(x,y,z)}}
@@ -40,7 +40,7 @@ textarea{width:100%;min-height:120px;resize:vertical;background:#0d1112;border:1
  document.getElementById('wireframe').addEventListener('click',e=>{const on=e.currentTarget.getAttribute('aria-pressed')!=='true';e.currentTarget.setAttribute('aria-pressed',String(on));root.traverse(o=>{if(o.isMesh&&o.material)o.material.wireframe=on})});
  document.getElementById('grid-toggle').addEventListener('click',e=>{const on=e.currentTarget.getAttribute('aria-pressed')!=='true';e.currentTarget.setAttribute('aria-pressed',String(on));grid.visible=on});
  document.getElementById('parts').addEventListener('click',e=>{const b=e.target.closest('[data-part-index]');if(!b||!root.children[0])return;const i=Number(b.dataset.partIndex),on=b.getAttribute('aria-pressed')!=='true';const mesh=root.children[0].children[i];if(mesh)mesh.visible=on;b.setAttribute('aria-pressed',String(on));const label=b.querySelector('span:last-child');if(label)label.textContent=current.parts[i].shape+' · '+(on?'visible':'hidden')});
- function animate(){requestAnimationFrame(animate);renderer.render(scene,camera)}animate();
+ function animate(){requestAnimationFrame(animate);if(renderer)renderer.render(scene,camera)}animate();
  fetch('/api/model').then(r=>r.json()).then(j=>{if(!j.available)status.textContent='NVIDIA API key is not configured on the server.'}).catch(()=>{});
 })();
 </script></body></html>
