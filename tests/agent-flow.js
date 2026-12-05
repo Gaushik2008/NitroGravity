@@ -68,6 +68,52 @@ function scripted(steps, seen) {
 }
 
 (async () => {
+  await t('failed Olostep research advances the stage and cannot be retried with a rewritten query', async () => {
+    const io = fakeIO();
+    let providerCalls = 0;
+    io.researchMission = async () => { providerCalls++; return { error: 'olostep_timeout' }; };
+    const tools = A.makeTools(S, io);
+    const first = await tools.run('research_mission', { query: 'weather satellite camera payload' });
+    assert.strictEqual(first.error, 'olostep_timeout');
+    assert.strictEqual(tools.phase(), 'plan', 'a failed attempt must not trap the stage machine in research');
+    const second = await tools.run('research_mission', { query: 'weather satellite camera payload mass' });
+    assert.strictEqual(second.error, 'research_attempt_limit');
+    assert.strictEqual(providerCalls, 1, 'one mission gets one bounded proxy request, not repeated model retries');
+    assert.strictEqual(tools.state.researchRequests, 1);
+    assert.deepStrictEqual(tools.researchUrls(), []);
+  });
+
+  await t('successful Olostep evidence is cached only for the same query', async () => {
+    const io = fakeIO();
+    let providerCalls = 0;
+    const original = io.researchMission;
+    io.researchMission = async q => { providerCalls++; return original(q); };
+    const tools = A.makeTools(S, io);
+    const query = 'weather satellite camera payload';
+    const first = await tools.run('research_mission', { query });
+    const second = await tools.run('research_mission', { query });
+    assert.strictEqual(first.links.length, 2);
+    assert.strictEqual(second.cached, true);
+    assert.strictEqual(providerCalls, 1);
+    assert.strictEqual(tools.researchUrls().length, 2);
+  });
+
+  await t('LLM report citations are restricted to retrieved Olostep URLs', async () => {
+    const tools = A.makeTools(S, fakeIO());
+    await tools.run('research_mission', { query: 'weather satellite camera payload' });
+    const report = A.enforceResearchProvenance(
+      'NASA source https://science.nasa.gov/weather. Fake source https://example.com/fake.',
+      tools
+    );
+    assert(report.includes('https://science.nasa.gov/weather'));
+    assert(report.includes('[unverified link removed]'));
+    assert(report.includes('Research provenance: live Olostep retrieval.'));
+    const emptyTools = A.makeTools(S, fakeIO({ research: false }));
+    const offline = A.enforceResearchProvenance('Claim https://example.com/fake', emptyTools);
+    assert(!offline.includes('https://example.com/fake'));
+    assert(offline.includes('no usable sources'));
+  });
+
   await t('apply_design is not mission completion: the stage machine stays at launch', async () => {
     const tools = A.makeTools(S, fakeIO({ research: false }));
     await tools.run('evaluate_design', CAMERA);

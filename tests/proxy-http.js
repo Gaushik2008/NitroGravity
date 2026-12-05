@@ -205,6 +205,30 @@ const researchFive = {
     assert.strictEqual(calls.length, 0, 'health check must not call Olostep');
   });
 
+  await t('GET probe performs one live-shaped Olostep search and never exposes the credential', async () => {
+    reset([{ status: 200, body: researchFive }]);
+    process.env.OLOSTEP_API_KEY = KEY_R;
+    const r = await request('GET', '/api/research?probe=1');
+    assert.strictEqual(r.status, 200);
+    assert.strictEqual(r.body.ok, true);
+    assert.strictEqual(r.body.configured, true);
+    assert.strictEqual(r.body.provider, 'Olostep');
+    assert.strictEqual(r.body.source_count, 3);
+    assert(r.body.sources[0].url.startsWith('https://'));
+    assert.strictEqual(r.raw.indexOf(KEY_R), -1, 'probe response must never include the key');
+    assert.strictEqual(calls.length, 1, 'one probe causes one bounded provider search');
+  });
+
+  await t('GET probe reports a missing production credential without calling upstream', async () => {
+    reset();
+    delete process.env.OLOSTEP_API_KEY;
+    const r = await request('GET', '/api/research?probe=1');
+    assert.strictEqual(r.status, 503);
+    assert.strictEqual(r.body.ok, false);
+    assert.strictEqual(r.body.configured, false);
+    assert.strictEqual(calls.length, 0);
+  });
+
   await t('POST without OLOSTEP_API_KEY is 503 and never calls upstream', async () => {
     reset();
     delete process.env.OLOSTEP_API_KEY;

@@ -195,9 +195,42 @@ async function research(query) {
   return { status: 502, body: { error: last.error || 'olostep_failed', attempts, retries, timings, partial: false } };
 }
 
+const probeHits = new Map();
+function probeLimited(ip) {
+  const now = Date.now(), previous = probeHits.get(ip) || 0;
+  if (now - previous < 10 * 60 * 1000) return true;
+  probeHits.set(ip, now);
+  if (probeHits.size > 1000) for (const [k, at] of probeHits) if (now - at >= 10 * 60 * 1000) probeHits.delete(k);
+  return false;
+}
+
 module.exports = async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
-  if (req.method === 'GET') return res.status(200).json({ ok: true, configured: !!KEY() });
+  if (req.method === 'GET') {
+    if (/(?:\?|&)probe=1(?:&|$)/.test(String(req.url || ''))) {
+      const ip = String((req.headers['x-forwarded-for'] || '').split(',')[0] || 'local').trim();
+      if (probeLimited(ip)) return res.status(429).json({ ok: false, error: 'probe_rate_limited', diagnostic: 'Wait ten minutes before running another live probe from this address.' });
+      if (!KEY()) return res.status(503).json({ ok: false, configured: false, error: 'olostep_not_configured', diagnostic: 'OLOSTEP_API_KEY is not available to this deployment.' });
+      const started = Date.now();
+      const out = await research('Olostep live connectivity probe: NASA Earth observation satellite data');
+      const links = (out.body && Array.isArray(out.body.links) ? out.body.links : []).slice(0, 3).map(l => ({ title: l.title, url: l.url }));
+      const ok = out.status === 200 && links.length > 0;
+      const timings = out.body && out.body.timings || {};
+      const status = ok ? 200 : out.status === 200 ? 502 : out.status;
+      const diagnostic = ok ? 'Live Olostep search succeeded and returned usable source URLs.'
+        : out.body && out.body.error === 'olostep_timeout' ? 'Olostep did not answer within the bounded time budget.'
+        : out.body && out.body.error === 'olostep_unauthorized' ? 'Olostep rejected the configured credential (401/403).'
+        : out.body && out.body.error === 'olostep_rate_limited' ? 'Olostep rate-limited this request (429).'
+        : out.body && out.body.error ? 'Olostep request failed: ' + out.body.error
+        : 'Olostep answered without any usable source URLs.';
+      return res.status(status).json({
+        ok, configured: true, provider: 'Olostep',
+        latency_ms: timings.total_ms == null ? Date.now() - started : timings.total_ms,
+        attempts: timings.attempts || 0, source_count: links.length, sources: links, diagnostic
+      });
+    }
+    return res.status(200).json({ ok: true, configured: !!KEY() });
+  }
   if (req.method !== 'POST') return res.status(405).json({ error: 'method_not_allowed' });
   if (!KEY()) return res.status(503).json({ error: 'olostep_not_configured', message: 'Add OLOSTEP_API_KEY in Vercel environment variables.' });
   const ip = String((req.headers['x-forwarded-for'] || '').split(',')[0] || 'local').trim();
