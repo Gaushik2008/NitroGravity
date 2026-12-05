@@ -227,11 +227,11 @@
 
  function mount(){
   const nav=$('#nav nav'),mute=$('#mute');
-  const b=el('button');b.id='nv-agent';b.dataset.ag='toggle';b.setAttribute('aria-pressed','false');b.title='Mission Control AI';
-  b.appendChild(document.createTextNode('AI'));b.appendChild(el('span','lg',' agent'));
+  const b=el('button');b.id='nv-agent';b.dataset.ag='toggle';b.setAttribute('aria-pressed','false');b.title='Agent Build';
+  b.appendChild(document.createTextNode('Agent Build'));
   nav.insertBefore(b,mute);
   const row=$('.cta-row');
-  if(row){const c=el('button','cta ghost','Ask Mission Control AI');c.dataset.ag='open';row.appendChild(c);}
+  if(row){const c=el('button','cta ghost','Open Agent Build');c.dataset.ag='open';row.appendChild(c);}
   const ex=$('#ag-ex');
   EXAMPLES.forEach(t=>{const x=el('button',null,t);x.type='button';x.dataset.agEx=t;ex.appendChild(x);});
   meta();
