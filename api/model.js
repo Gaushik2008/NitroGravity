@@ -15,7 +15,7 @@ module.exports=async(req,res)=>{
  try{
   const upstream=await fetch(BASE+'/chat/completions',{method:'POST',signal:ac.signal,headers:{'Content-Type':'application/json',Authorization:'Bearer '+KEY()},body:JSON.stringify({model:MODEL,messages:[{role:'system',content:system},{role:'user',content:prompt}],temperature:.25,top_p:.9,max_tokens:1400,chat_template_kwargs:{enable_thinking:false}})});
   if(!upstream.ok)return res.status(upstream.status===429?429:502).json({error:upstream.status===429?'upstream_rate_limited':'upstream_'+upstream.status});
-  const data=await upstream.json(),raw=data&&data.choices&&data.choices[0]&&data.choices[0].message&&data.choices[0].message.content||'';
+  const data=await upstream.json(),message=data&&data.choices&&data.choices[0]&&data.choices[0].message||{},raw=message.content||message.reasoning_content||'';
   const match=String(raw).match(/\\{[\\s\\S]*\\}/);if(!match)return res.status(502).json({error:'invalid_model_response'});
   let model;try{model=JSON.parse(match[0]);}catch(_){return res.status(502).json({error:'invalid_model_json'});}
   if(!Array.isArray(model.parts))return res.status(502).json({error:'missing_model_parts'});
