@@ -17,7 +17,7 @@ module.exports=async(req,res)=>{
   if(!upstream.ok)return res.status(upstream.status===429?429:502).json({error:upstream.status===429?'upstream_rate_limited':'upstream_'+upstream.status});
   const data=await upstream.json(),message=data&&data.choices&&data.choices[0]&&data.choices[0].message||{},raw=message.content||message.reasoning_content||'';
   const match=String(raw).match(/\{[\s\S]*\}/);if(!match)return res.status(502).json({error:'invalid_model_response'});
-  let model;try{model=JSON.parse(match[0]);}catch(e){return res.status(502).json({error:'invalid_model_json',reason:String(e.message),sample:String(raw).slice(-500)});}
+  let model;try{model=JSON.parse(match[0]);}catch(_){return res.status(502).json({error:'invalid_model_json'});}
   if(!Array.isArray(model.parts))return res.status(502).json({error:'missing_model_parts'});
   model.parts=model.parts.slice(0,24).map(p=>({shape:['box','cylinder','cone','sphere','torus'].includes(p.shape)?p.shape:'box',size:Array.isArray(p.size)?p.size.slice(0,3).map(v=>clamp(v,.08,12)):[1,1,1],position:Array.isArray(p.position)?p.position.slice(0,3).map(v=>clamp(v,-10,10)):[0,0,0],rotation:Array.isArray(p.rotation)?p.rotation.slice(0,3).map(v=>clamp(v,-6.28,6.28)):[0,0,0],color:/^#[0-9a-fA-F]{6}$/.test(p.color)?p.color:'#9aa8bb',material:['metal','matte','glass','emissive'].includes(p.material)?p.material:'metal',detail:String(p.detail||'Component').slice(0,50)}));
   if(model.parts.length<2)return res.status(502).json({error:'model_too_simple'});
