@@ -4,16 +4,16 @@
  * titles and descriptions. Inline scraping makes the search request wait on several
  * unrelated target websites and was causing 12-second request aborts. Source selection
  * happens here; page extraction can be a separate, explicitly bounded operation later.
- * At most one transient retry is allowed and the whole request stays inside Vercel's limit.
+ * Search is a billable discovery call, so do not duplicate it after a timeout. Allow one
+ * longer attempt inside the configured Vercel function duration.
  */
 const KEY = () => process.env.OLOSTEP_API_KEY || '';
 const SEARCH_URL = 'https://api.olostep.com/v1/searches';
 
 /* --- latency budget ------------------------------------------------------- */
-const BUDGET_MS = 30000;        // whole request, well inside maxDuration 45000
-const ATTEMPT_MS = 12000;       // one provider call
-const MAX_ATTEMPTS = 2;         // one retry, never more
-const BACKOFF_MS = 400;         // pause before the retry
+const BUDGET_MS = 34000;        // leave 11s of headroom inside maxDuration 45000
+const ATTEMPT_MS = 30000;       // Olostep may take longer than a short request timeout
+const MAX_ATTEMPTS = 1;         // search is billable; never duplicate a timed-out search
 const MIN_ATTEMPT_MS = 1500;    // do not start an attempt with less budget than this
 const MAX_SOURCES = 5;
 
@@ -22,7 +22,6 @@ const MEMO_TTL_MS = 120000, MEMO_MAX = 40;
 const memo = new Map();         // normalised query -> { at, payload }
 const pending = new Map();      // normalised query -> in-flight job (shared, single provider call)
 
-const sleep = ms => new Promise(r => setTimeout(r, ms));
 const keyOf = query => String(query || '').toLowerCase().replace(/\s+/g, ' ').trim();
 
 const hits = new Map();
@@ -121,8 +120,8 @@ async function callProvider(query, ms) {
     const upstream = await fetch(SEARCH_URL, {
       method: 'POST', signal: ac.signal,
       headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + KEY() },
-      /* Search-only avoids blocking discovery on scraping every result page. */
-      body: JSON.stringify({ query, limit: MAX_SOURCES, fast_mode: true })
+      /* Use only documented Search fields; no inline scraping or undocumented mode flags. */
+      body: JSON.stringify({ query, limit: MAX_SOURCES })
     });
     if (!upstream.ok) {
       const status = upstream.status;
@@ -145,7 +144,7 @@ async function callProvider(query, ms) {
   } finally { clearTimeout(timer); }
 }
 
-/* Search with a bounded budget, at most one transient retry, and partial-result reporting.
+/* Search with one bounded, billable provider call and partial-result reporting.
    Always resolves to { status, body } so the caller never sees an exception. */
 async function research(query) {
   const t0 = Date.now();
@@ -158,9 +157,6 @@ async function research(query) {
     last = await callProvider(query, Math.min(ATTEMPT_MS, remaining));
     attemptMs.push(last.elapsed_ms || 0);
     if (last.kind === 'ok' || !last.retry || attempts >= MAX_ATTEMPTS) break;
-    const left = BUDGET_MS - (Date.now() - t0);
-    if (left < BACKOFF_MS + MIN_ATTEMPT_MS) break;
-    await sleep(BACKOFF_MS);
   }
   const retries = Math.max(0, attempts - 1);
   const timings = { total_ms: Date.now() - t0, attempts, retries, attempt_ms: attemptMs, budget_ms: BUDGET_MS, mode: 'links_only' };
