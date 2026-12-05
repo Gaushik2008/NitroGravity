@@ -71,7 +71,7 @@ function scripted(steps, seen) {
   await t('failed Olostep research advances the stage and cannot be retried with a rewritten query', async () => {
     const io = fakeIO();
     let providerCalls = 0;
-    io.researchMission = async () => { providerCalls++; throw new Error('olostep_timeout'); };
+    io.researchMission = async () => { providerCalls++; return { error: 'olostep_timeout' }; };
     const tools = A.makeTools(S, io);
     const first = await tools.run('research_mission', { query: 'weather satellite camera payload' });
     assert.strictEqual(first.error, 'olostep_timeout');

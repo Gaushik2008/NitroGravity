@@ -1,11 +1,10 @@
-/* Olostep search proxy. Keep OLOSTEP_API_KEY server-side.
+/* Olostep Search proxy. Keep OLOSTEP_API_KEY server-side.
  *
- * Latency contract (measured against the provider, see docs/README notes in the commit):
- * a search returns five links and scrapes each of them inline, so the old 25 s per-page
- * scrape budget plus a 35 s abort made a normal mission sit at 13-35 s and tip into
- * olostep_timeout. The budget below is bounded end to end: every attempt is time-limited,
- * at most one transient retry may run, and the whole request always finishes inside the
- * 45 s Vercel function limit with room to spare.
+ * Search is deliberately links-only: Olostep's Search endpoint returns ranked URLs,
+ * titles and descriptions. Inline scraping makes the search request wait on several
+ * unrelated target websites and was causing 12-second request aborts. Source selection
+ * happens here; page extraction can be a separate, explicitly bounded operation later.
+ * At most one transient retry is allowed and the whole request stays inside Vercel's limit.
  */
 const KEY = () => process.env.OLOSTEP_API_KEY || '';
 const SEARCH_URL = 'https://api.olostep.com/v1/searches';
@@ -16,7 +15,6 @@ const ATTEMPT_MS = 12000;       // one provider call
 const MAX_ATTEMPTS = 2;         // one retry, never more
 const BACKOFF_MS = 400;         // pause before the retry
 const MIN_ATTEMPT_MS = 1500;    // do not start an attempt with less budget than this
-const SCRAPE_TIMEOUT_S = 6;     // per page, down from 25: slow pages give up, the source stays
 const MAX_SOURCES = 5;
 
 /* --- result cache --------------------------------------------------------- */
@@ -117,25 +115,20 @@ function rankLinks(rawLinks, query) {
 
 /* One provider call. Resolves to a classified outcome: never throws. */
 async function callProvider(query, ms) {
+  const started = Date.now();
   const ac = new AbortController(), timer = setTimeout(() => ac.abort(), ms);
   try {
     const upstream = await fetch(SEARCH_URL, {
       method: 'POST', signal: ac.signal,
       headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + KEY() },
-      body: JSON.stringify({
-        query,
-        limit: MAX_SOURCES,
-        include_domains: AUTHORITATIVE_DOMAINS,
-        /* The query already names the mission; skip the wider expansion pass. */
-        fast_mode: true,
-        scrape_options: { formats: ['markdown'], timeout: SCRAPE_TIMEOUT_S, remove_css_selectors: 'default' }
-      })
+      /* Search-only avoids blocking discovery on scraping every result page. */
+      body: JSON.stringify({ query, limit: MAX_SOURCES, fast_mode: true })
     });
     if (!upstream.ok) {
       const status = upstream.status;
       /* 5xx is worth one retry; a bad key, a bad request or a rate limit is not. */
       return {
-        kind: 'http', status,
+        kind: 'http', status, elapsed_ms: Date.now() - started,
         error: status === 401 || status === 403 ? 'olostep_unauthorized'
           : status === 429 ? 'olostep_rate_limited'
           : 'olostep_upstream_' + status,
@@ -144,11 +137,11 @@ async function callProvider(query, ms) {
     }
     let data;
     try { data = await upstream.json(); }
-    catch (e) { return { kind: 'parse', error: 'olostep_failed', retry: false }; }
-    return { kind: 'ok', data };
+    catch (e) { return { kind: 'parse', error: 'olostep_failed', elapsed_ms: Date.now() - started, retry: false }; }
+    return { kind: 'ok', data, elapsed_ms: Date.now() - started };
   } catch (e) {
-    if (e && (e.name === 'AbortError' || e.name === 'TimeoutError')) return { kind: 'abort', error: 'olostep_timeout', retry: true };
-    return { kind: 'network', error: 'olostep_failed', retry: true };
+    if (e && (e.name === 'AbortError' || e.name === 'TimeoutError')) return { kind: 'abort', error: 'olostep_timeout', elapsed_ms: Date.now() - started, retry: true };
+    return { kind: 'network', error: 'olostep_failed', network_code: e && e.cause && /^[A-Z0-9_]{2,24}$/.test(String(e.cause.code || '')) ? String(e.cause.code) : undefined, elapsed_ms: Date.now() - started, retry: true };
   } finally { clearTimeout(timer); }
 }
 
@@ -157,18 +150,20 @@ async function callProvider(query, ms) {
 async function research(query) {
   const t0 = Date.now();
   let attempts = 0, last = null;
+  const attemptMs = [];
   while (attempts < MAX_ATTEMPTS) {
     const remaining = BUDGET_MS - (Date.now() - t0);
     if (remaining < MIN_ATTEMPT_MS) break;
     attempts++;
     last = await callProvider(query, Math.min(ATTEMPT_MS, remaining));
+    attemptMs.push(last.elapsed_ms || 0);
     if (last.kind === 'ok' || !last.retry || attempts >= MAX_ATTEMPTS) break;
     const left = BUDGET_MS - (Date.now() - t0);
     if (left < BACKOFF_MS + MIN_ATTEMPT_MS) break;
     await sleep(BACKOFF_MS);
   }
   const retries = Math.max(0, attempts - 1);
-  const timings = { total_ms: Date.now() - t0, attempts, retries, budget_ms: BUDGET_MS, scrape_timeout_s: SCRAPE_TIMEOUT_S };
+  const timings = { total_ms: Date.now() - t0, attempts, retries, attempt_ms: attemptMs, budget_ms: BUDGET_MS, mode: 'links_only' };
 
   if (last && last.kind === 'ok') {
     const data = last.data, result = data && data.result ? data.result : {};
@@ -187,12 +182,12 @@ async function research(query) {
     return { status: 504, body: { error: 'olostep_timeout', attempts, timings, partial: false, message: 'The research budget was exhausted before an answer arrived.' } };
   }
   if (last.kind === 'abort') {
-    return { status: 504, body: { error: 'olostep_timeout', attempts, retries, timings, partial: false, message: 'Olostep did not answer within the time budget.' } };
+    return { status: 504, body: { error: 'olostep_timeout', failure_kind: last.kind, attempts, retries, timings, partial: false, message: 'Olostep did not answer within the time budget.' } };
   }
   if (last.kind === 'http') {
     return { status: 502, body: { error: last.error, upstream_status: last.status, attempts, retries, timings, partial: false } };
   }
-  return { status: 502, body: { error: last.error || 'olostep_failed', attempts, retries, timings, partial: false } };
+  return { status: 502, body: { error: last.error || 'olostep_failed', failure_kind: last.kind, network_code: last.network_code, attempts, retries, timings, partial: false } };
 }
 
 const probeHits = new Map();
@@ -226,7 +221,7 @@ module.exports = async (req, res) => {
       return res.status(status).json({
         ok, configured: true, provider: 'Olostep',
         latency_ms: timings.total_ms == null ? Date.now() - started : timings.total_ms,
-        attempts: timings.attempts || 0, source_count: links.length, sources: links, diagnostic
+        attempts: timings.attempts || 0, attempt_ms: timings.attempt_ms || [], mode: timings.mode || 'links_only', failure_kind: out.body && out.body.failure_kind || null, failure_code: out.body && out.body.error || null, network_code: out.body && out.body.network_code || null, source_count: links.length, sources: links, diagnostic
       });
     }
     return res.status(200).json({ ok: true, configured: !!KEY() });

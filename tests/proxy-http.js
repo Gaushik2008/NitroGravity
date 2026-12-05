@@ -283,15 +283,14 @@ const researchFive = {
     assert.strictEqual(r.body.links[1].title, 'esa.int', 'falls back to hostname without www.');
     const sent = JSON.parse(calls[0].opts.body);
     assert.strictEqual(calls[0].url, 'https://api.olostep.com/v1/searches');
-    assert.deepStrictEqual(Object.keys(sent).sort(), ['fast_mode', 'include_domains', 'limit', 'query', 'scrape_options']);
+    assert.deepStrictEqual(Object.keys(sent).sort(), ['fast_mode', 'limit', 'query']);
     assert.strictEqual(sent.limit, 5);
     assert.strictEqual(sent.fast_mode, true, 'direct low-latency search, no wider expansion pass');
-    assert.deepStrictEqual(sent.scrape_options.formats, ['markdown']);
-    assert.strictEqual(sent.scrape_options.timeout, 6, 'per-page scrape budget is bounded well under the request budget');
     assert.strictEqual(r.body.partial, true, 'two of five slots filled is a partial answer');
     assert.strictEqual(r.body.partial_reason, 'fewer_sources');
     assert(r.body.timings && r.body.timings.attempts === 1 && r.body.timings.retries === 0, 'timings report one attempt');
-    assert(sent.include_domains.indexOf('nasa.gov') >= 0, 'authoritative domains requested');
+    assert.strictEqual(sent.include_domains, undefined, 'do not constrain discovery to a narrow allowlist; rank authoritative domains after retrieval');
+    assert.strictEqual(sent.scrape_options, undefined, 'search must not synchronously scrape every result page');
     assert.strictEqual(calls[0].opts.headers.Authorization, 'Bearer ' + KEY_R, 'key is sent server-side only');
   });
 

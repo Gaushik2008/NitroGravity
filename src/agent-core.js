@@ -204,7 +204,7 @@
         state.researchRequests++;
         let result;
         try { result = await io.researchMission(query); }
-        catch (e) { result = { error: String(e && e.message || 'olostep_unavailable').slice(0, 120) }; }
+        catch (e) { result = { error: 'olostep_unavailable' }; }
         if (result && result.error) {
           return { error: String(result.error), provider: 'Olostep', links: [], note: 'Olostep did not provide live research evidence.' };
         }
