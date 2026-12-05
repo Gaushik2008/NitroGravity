@@ -330,7 +330,7 @@ body:has(#peek:not([hidden])) #ref{display:none}
 }
 @media (max-width:900px) and (orientation:landscape){#stage{height:clamp(240px,70vh,420px)}}
 @media (prefers-reduced-motion:reduce){
- *,*::before,*::after{animation:none!important;transition:none!important}
+ /* Preserve rocket, launch and interface feedback; reduce only smooth scrolling. */
  html{scroll-behavior:auto}.pk-ph img:first-child,#ref img:first-child{opacity:1}
 }
 
@@ -371,7 +371,7 @@ button:disabled{filter:saturate(.65)}
  <section id="stage" aria-label="3D launchpad viewport">
   <div id="hero"><div class="wtabs" id="wtabs"></div>
    <div class="hero-main"><div class="eyebrow" id="hEye"></div><div class="serif-line"><em>Launch</em> from</div><h2 id="hTitle"></h2><p class="copy" id="hCopy"></p>
-    <div class="cta-row"><button class="cta" data-pk="open">Plan mission <span class="arr" aria-hidden="true">→</span></button><button class="cta ghost" data-view="build">Open the builder</button></div></div>
+    <div class="cta-row"><a class="cta" href="/model-studio.html">3D Build <span class="arr" aria-hidden="true">→</span></a><button class="cta ghost" data-ag="open">Agent Build</button></div></div>
    <div class="strip" id="hStrip"></div></div>
   <canvas id="gl" aria-label="Interactive 3D rocket. Drag to orbit, scroll to zoom."></canvas>
   <div class="ov" id="hudTL">
