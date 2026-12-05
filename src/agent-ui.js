@@ -14,6 +14,12 @@
  const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e;};
  const trace=$('#ag-trace'), body=$('#agBody');
  const scroll=()=>{body.scrollTop=body.scrollHeight;};
+ // One brief at a time: choosing an example or starting a run replaces the field, never appends.
+ function setBrief(text){
+  const ta=$('#ag-brief');if(!ta)return '';
+  ta.value=String(text==null?'':text).replace(/\s+/g,' ').trim().slice(0,400);
+  return ta.value;
+ }
 
  function openPanel(){
   const pk=$('#peek'); if(pk)pk.hidden=true;
@@ -86,7 +92,35 @@
    }
    if(d.chips.length){const c=el('div','ag-chips');d.chips.forEach(x=>c.appendChild(el('span',x.k,x.t)));li.appendChild(c);}
    scroll();
-  }else if(e.type==='aborted'){add('sys','Stopped.');}
+  }else if(e.type==='phase'){add('sys','Stage '+e.phase.toUpperCase());}
+  else if(e.type==='kernel'){add('sys',e.text);}
+  else if(e.type==='aborted'){add('sys','Stopped.');}
+ }
+
+ function statsLine(st){
+  if(!st)return '';
+  const bits=[];
+  if(st.model)bits.push(st.model);
+  bits.push(st.tool_calls+' tool calls');
+  if(st.requests)bits.push(st.requests+' model requests');
+  if(st.research_requests)bits.push(st.research_requests+' research request'+(st.research_requests===1?'':'s'));
+  if(st.prompt_tokens||st.completion_tokens)bits.push(st.prompt_tokens.toLocaleString('en-US')+' in / '+st.completion_tokens.toLocaleString('en-US')+' out');
+  if(st.total_tokens)bits.push(st.total_tokens.toLocaleString('en-US')+' tokens');
+  if(st.duration_ms)bits.push((st.duration_ms/1000).toFixed(1)+' s');
+  if(st.stage)bits.push('stage '+String(st.stage).toUpperCase());
+  return bits.join(' · ');
+ }
+ // Research evidence survives into the report even when the model forgets to cite it.
+ function renderSources(urls){
+  const box=$('#ag-src');if(!box)return;
+  box.textContent='';box.hidden=!urls.length;
+  if(!urls.length)return;
+  box.appendChild(el('div','ag-src-h','Research sources used'));
+  const list=el('div','ag-src-list');
+  urls.slice(0,5).forEach(u=>{
+   const a=el('a',null,u);a.href=u;a.target='_blank';a.rel='noopener noreferrer';list.appendChild(a);
+  });
+  box.appendChild(list);
  }
 
  function llmCall(signal){
@@ -122,26 +156,30 @@
 
  async function run(){
   if(ctl)return;
-  const brief=($('#ag-brief').value.trim())||EXAMPLES[0];
-  if(!$('#ag-brief').value.trim())$('#ag-brief').value=brief;
+  // Snapshot exactly one brief for this run and put that same text back in the field.
+  const brief=setBrief($('#ag-brief').value.trim()||EXAMPLES[0])||EXAMPLES[0];
   ctl=new AbortController();const signal=ctl.signal;
-  trace.textContent='';byId.clear();$('#ag-report').hidden=true;setBusy(true);
+  trace.textContent='';byId.clear();$('#ag-report').hidden=true;renderSources([]);setBusy(true);
   B.showBuild();
-  let engine='LLM',steps=0,tokens=0,model='',finalText='',tools=Core.makeTools(S,ioFor());
-  const emitKeep=e=>{if(e.type==='final'){finalText=e.text;return;}if(e.type==='call')steps++;render(tools,e);};
+  let engine='LLM',stats=null,finalText='',tools=Core.makeTools(S,ioFor());
+  const emitKeep=e=>{
+   if(e.type==='final'){finalText=e.text;return;}
+   if(e.type==='stats'){stats=e.stats;return;}
+   render(tools,e);
+  };
   try{
    const useLLM=!$('#ag-offline').checked&&llmInfo!==false;
    if(useLLM){
     try{
      meta('thinking');
      const r=await Core.runAgent({brief,llm:llmCall(signal),tools,emit:emitKeep,signal});
-     tokens=r.tokens||0;model=r.model||'';
+     stats=r.stats||stats;
     }catch(err){
      if(signal.aborted)throw err;
      if(tools.state.launched){finalText='The LLM connection dropped after launch ('+err.message+'). The flight result is above.';}
      else{
       add('sys','LLM unavailable ('+err.message+'). Switching to the local solver.');
-      engine='Local solver';tools=Core.makeTools(S,ioFor());steps=0;
+      engine='Local solver';tools=Core.makeTools(S,ioFor());
       await Core.runAutopilot({brief,tools,S,emit:emitKeep,signal,pace:450});
      }
     }
@@ -149,7 +187,11 @@
     engine='Local solver';
     await Core.runAutopilot({brief,tools,S,emit:emitKeep,signal,pace:450});
    }
-   if(!signal.aborted)finish(finalText||'No report.',engine+' · '+steps+' tool calls'+(tokens?' · '+tokens+' tokens':'')+(model?' · '+model:''));
+   if(!signal.aborted){
+    if(!tools.state.verified)add('sys','No verified flight this run, so no flight success is claimed.');
+    renderSources(tools.researchUrls());
+    finish(finalText||'No report.',engine+' · '+statsLine(stats));
+   }
   }catch(err){
    if(!signal.aborted){add('sys','The run failed: '+(err&&err.message?err.message:err));}
   }finally{ctl=null;setBusy(false);meta();}
@@ -169,7 +211,7 @@
 
  document.addEventListener('click',e=>{
   const t=e.target.closest('[data-ag],[data-ag-ex],[data-pk]');if(!t)return;
-  if(t.dataset.agEx){$('#ag-brief').value=t.dataset.agEx;$('#ag-brief').focus();return;}
+  if(t.dataset.agEx){setBrief(t.dataset.agEx);$('#ag-brief').focus();return;}
   if(t.dataset.pk==='open'){closePanel();return;}
   const a=t.dataset.ag;
   if(a==='toggle'){$('#agent').hidden?openPanel():closePanel();}

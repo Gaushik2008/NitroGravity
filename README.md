@@ -22,6 +22,8 @@ One Mission Control controller (a Nemotron 3 Ultra tool-calling loop in `agent-c
 4. **Assembly and flight** — `apply_design` builds the rocket on the 3D pad one part at a time, then `launch` flies it in the live engine.
 5. **Report** — the controller writes the final report from tool results and cites the Olostep URLs it used.
 
+The kernel enforces the stage order instead of trusting the model to stop at the right place: `apply_design` never completes a mission, `launch` is refused while the design on the pad fails a gate, and a final answer is only accepted once `launch` has returned a completed flight. If a model's request budget runs out, the kernel applies and launches the best passing design it has actually seen and reports the real outcome. Model-facing tool results are compacted as the run goes on (full payloads for the newest few turns, one-line digests before that), duplicate Olostep sources are dropped and the rest ranked for relevance, and each run is built from exactly one mission brief.
+
 ```
 User brief → Research (Olostep) → evidence
          → Planning (Nemotron) → payload + budget
@@ -41,6 +43,7 @@ Without an LLM key the same stages run under the deterministic local solver (`ru
 - `api/research.js` Vercel function: rate-limited Olostep search proxy, keeps `OLOSTEP_API_KEY` server-side, prioritizes authoritative domains
 - `node build.js` (or `python3 build.py`) rebuilds `index.html`
 - `node tests/agent-core.js` agent tests, no network (`node tests/ui-e2e.js` runs the real page in jsdom; needs `npm i jsdom`)
+- `node tests/agent-flow.js` stage-machine regression tests: launch gating, flight verification, kernel completion when the budget runs out, brief isolation, transcript compaction and usage counters (all providers mocked)
 - `node tests/proxy-http.js` HTTP contract tests for `api/agent.js` and `api/research.js` with a mocked upstream (add `LIVE=1` to also probe both providers with invalid credentials); `SKIP_SLOW=1` skips the two real abort waits
 - `node tests/sim-golden.js` prints the three golden builds (A crashes, B reaches orbit, C fails power and budget)
 

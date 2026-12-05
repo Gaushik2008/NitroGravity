@@ -287,6 +287,26 @@ const researchLinks = {
     assert.strictEqual(capped.body.links[0].url, 'https://nasa.gov/p0', 'valid results survive a junk prefix');
   });
 
+  await t('sources are deduplicated and ranked for relevance before the 5-result cap', async () => {
+    reset([{ status: 200, body: { result: { links: [
+      { url: 'https://space.com/celebrity-gossip', title: 'Celebrity news', description: 'Nothing about spacecraft here' },
+      { url: 'https://science.nasa.gov/weather-satellites', title: 'Weather satellite instruments', description: 'Imagers and radiometers for weather observation' },
+      { url: 'https://www.science.nasa.gov/weather-satellites/', title: 'Weather satellite instruments (duplicate)', description: 'Same page again' },
+      { url: 'https://esa.int/weather', title: 'Weather monitoring from orbit', description: 'Weather payload mass and power budget' }
+    ] } } }]);
+    process.env.OLOSTEP_API_KEY = KEY_R;
+    const r = await request('POST', '/api/research', { body: { query: 'weather imager payload mass power orbit' } });
+    assert.strictEqual(r.status, 200);
+    assert.strictEqual(r.body.count, 3, 'the duplicate page is dropped before the cap');
+    const norm = u => u.replace(/^https:\/\/www\./, 'https://').replace(/\/$/, '');
+    assert.strictEqual(new Set(r.body.links.map(l => norm(l.url))).size, 3, 'no two links are the same page');
+    const hosts = r.body.links.map(l => new URL(l.url).hostname.replace(/^www\./, ''));
+    assert(/nasa|esa/.test(hosts[0]), 'the most relevant authoritative source comes first: ' + hosts.join(','));
+    assert(hosts[hosts.length - 1].indexOf('space.com') >= 0, 'the unrelated hit ranks last: ' + hosts.join(','));
+    assert(r.body.links[0].title.indexOf('duplicate') < 0, 'the first occurrence of a page is kept');
+    assert(r.body.links.every(l => l.excerpt && l.excerpt.length <= 320), 'every source carries a short excerpt');
+  });
+
   await t('upstream 401 and 403 map to olostep_unauthorized', async () => {
     process.env.OLOSTEP_API_KEY = KEY_R;
     for (const st of [401, 403]) {
@@ -469,7 +489,7 @@ const researchLinks = {
     assert.strictEqual(calls[0].url, 'https://integrate.api.nvidia.com/v1/chat/completions');
     assert.strictEqual(sent.model, 'nvidia/nemotron-3-ultra-550b-a55b', 'browser cannot choose the model');
     assert.strictEqual(sent.temperature, 0.2);
-    assert.strictEqual(sent.max_tokens, 1200);
+    assert.strictEqual(sent.max_tokens, 2048, 'a truncated tool call cannot be parsed, so the reply budget covers it');
     assert(sent.messages.length === 1 && sent.messages[0].role === 'user');
     assert.strictEqual(calls[0].opts.headers.Authorization, 'Bearer ' + KEY_A);
     assert(r.raw.indexOf(KEY_A) < 0 && r.raw.toLowerCase().indexOf('bearer') < 0, 'no credential in the response');

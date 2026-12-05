@@ -16,6 +16,15 @@ const errs = []; w.addEventListener('error', e => errs.push(e.message));
   assert(d.querySelector('.cta-row [data-ag=open]'), 'hero CTA mounted');
   d.querySelector('#nv-agent').click();
   assert(!d.querySelector('#agent').hidden, 'panel opens');
+  assert.strictEqual(d.querySelectorAll('#ag-brief').length, 1, 'exactly one mission input');
+  const ta = d.querySelector('#ag-brief');
+  const exBtns = [...d.querySelectorAll('#ag-ex button')];
+  assert.strictEqual(exBtns.length, 3, 'three example briefs');
+  exBtns.forEach(b => {
+    b.click();
+    assert.strictEqual(ta.value, b.textContent, 'clicking an example replaces the brief');
+    exBtns.filter(o => o !== b).forEach(o => assert(ta.value.indexOf(o.textContent) < 0, 'briefs are never concatenated: ' + ta.value));
+  });
   d.querySelector('#ag-offline').checked = true;
   d.querySelector('#ag-brief').value = 'Heavy radar mapper to orbit, budget $1.2M, fastest build';
   d.querySelector('#ag-go').click();
@@ -31,6 +40,20 @@ const errs = []; w.addEventListener('error', e => errs.push(e.message));
   assert.strictEqual(b.budget, 1200000, 'budget synced to the app');
   console.log('report:', d.querySelector('#ag-rtext').textContent.split('\n')[0]);
   console.log('sub:', d.querySelector('#ag-rsub').textContent);
+  assert(/tool calls/.test(d.querySelector('#ag-rsub').textContent), 'the panel reports tool-call and usage instrumentation');
+  assert(w.__ngBridge.getMode() === 'ended', 'the flight actually ran to completion');
+
+  /* A second mission in the same page must not inherit anything from the first. */
+  d.querySelector('#ag-brief').value = 'Put a weather camera in orbit as cheaply as possible';
+  d.querySelector('#ag-go').click();
+  const t2 = Date.now();
+  while (d.querySelector('#ag-report').hidden && Date.now() - t2 < 180000) await sleep(500);
+  assert(!d.querySelector('#ag-report').hidden, 'second report appears');
+  const b2 = w.__ngBridge.getBuild();
+  assert(b2.counts.camera === 1, 'second mission carries its own camera payload');
+  assert(!b2.counts.radar, 'the previous mission payload is gone: ' + JSON.stringify(b2.counts));
+  assert(/camera|weather/i.test(d.querySelector('#ag-rtext').textContent), 'second report is about the second mission');
+  console.log('second sub:', d.querySelector('#ag-rsub').textContent);
   assert(!errs.length, 'no page errors: ' + errs.join('|'));
   // The panel's one readiness probe (GET /api/agent) is allowed; nothing may be sent to a provider.
   const sent = netCalls.filter(c => c.indexOf('GET ') !== 0);

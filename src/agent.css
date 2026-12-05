@@ -61,3 +61,8 @@ body:has(#agent:not([hidden])) #ref{display:none}
  body:has(#agent:not([hidden])) #app,body:has(#agent:not([hidden])) #app.hero{grid-template-columns:none;gap:0}
 }
 @media (prefers-reduced-motion:reduce){.ag-trace li,.ag-pan{animation:none}.ag-trace .nm.run::after{animation:none}}
+.ag-src{margin-top:10px;padding-top:9px;border-top:1px solid rgba(255,255,255,.08)}
+.ag-src-h{font:600 10px/1 var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--cyan);margin-bottom:6px}
+.ag-src-list{display:flex;flex-direction:column;gap:4px}
+.ag-src-list a{font:500 11px/1.4 var(--mono);color:var(--cyan);text-decoration:none;word-break:break-all}
+.ag-src-list a:hover{text-decoration:underline}

@@ -4,6 +4,9 @@
 const BASE = (process.env.LLM_BASE_URL || 'https://integrate.api.nvidia.com/v1').replace(/\/+$/, '');
 const MODEL = process.env.NG_LLM_MODEL || 'nvidia/nemotron-3-ultra-550b-a55b';
 const KEY = () => process.env.NVIDIA_API_KEY || process.env.Nvidia_key || process.env.NVIDIA_KEY || process.env.LLM_API_KEY || '';
+/* A tool call that gets cut off mid-JSON cannot be parsed, so the reply budget must cover
+   reasoning plus the call. 2,048 tokens is the measured ceiling for one tool-calling turn. */
+const MAX_TOKENS = Math.min(4096, Math.max(512, Number(process.env.NG_LLM_MAX_TOKENS) || 2048));
 const ROLES = new Set(['system', 'user', 'assistant', 'tool']);
 const hits = new Map(); // best-effort per-instance rate limit
 const LIMIT = 60, WINDOW = 10 * 60 * 1000;
@@ -48,7 +51,7 @@ module.exports = async (req, res) => {
   const c = clean(req.body && typeof req.body === 'object' ? req.body : null);
   if (!c) return res.status(400).json({ error: 'bad_request' });
 
-  const payload = { model: MODEL, messages: c.messages, temperature: 0.2, top_p: 0.9, max_tokens: 1200 };
+  const payload = { model: MODEL, messages: c.messages, temperature: 0.2, top_p: 0.9, max_tokens: MAX_TOKENS };
   if (c.tools) { payload.tools = c.tools; payload.tool_choice = 'auto'; }
   const call = async extra => {
     const ac = new AbortController(), timer = setTimeout(() => ac.abort(), 50000);
@@ -68,7 +71,13 @@ module.exports = async (req, res) => {
     const j = await r.json();
     const m = j && j.choices && j.choices[0] && j.choices[0].message;
     if (!m) return res.status(502).json({ error: 'upstream_empty' });
-    return res.status(200).json({ message: { role: 'assistant', content: m.content == null ? null : m.content, tool_calls: m.tool_calls || undefined }, usage: j.usage || null, model: j.model || MODEL });
+    const choice = j.choices[0];
+    return res.status(200).json({
+      message: { role: 'assistant', content: m.content == null ? null : m.content, tool_calls: m.tool_calls || undefined },
+      finish_reason: choice.finish_reason || null,
+      usage: j.usage || null,
+      model: j.model || MODEL
+    });
   } catch (e) {
     return res.status(504).json({ error: e && e.name === 'AbortError' ? 'timeout' : 'upstream_failed' });
   }

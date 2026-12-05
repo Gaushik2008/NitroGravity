@@ -104,7 +104,7 @@ function fakeIO(log) {
       const launch = ev.find(e => e.type === 'result' && e.name === 'launch');
       assert.strictEqual(launch.result.outcome, 'ORBIT');
       const P = A.parseBrief(brief), applied = tools.state.applied;
-      P.instruments.forEach(id => assert(applied.parts[id] >= 1, 'kept ' + id));
+      P.instruments.forEach(id => assert(applied.design.parts[id] >= 1, 'kept ' + id));
       const last = ev.filter(e => e.type === 'result' && e.name === 'evaluate_design').pop();
       assert.strictEqual(last.result.passes_all, true);
       if (P.budget) assert(last.result.cost_usd <= P.budget, 'within budget');
@@ -141,11 +141,17 @@ function fakeIO(log) {
     assert(seen[4] > seen[3], 'conversation grows with tool results');
   });
 
-  await t('runAgent nudges a model that answers without using tools, then accepts', async () => {
+  await t('runAgent never accepts prose as a mission: three nudges, then an honest failure', async () => {
     const tools = A.makeTools(S, fakeIO([])), ev = []; let n = 0;
     const llm = async () => { n++; return { message: { role: 'assistant', content: 'I think it will work.' } }; };
-    const r = await A.runAgent({ brief: 'x', llm, tools, emit: e => ev.push(e) });
-    assert(r.ok); assert.strictEqual(n, 2);
+    const r = await A.runAgent({ brief: 'x', llm, tools, emit: e => ev.push(e), maxSteps: 8 });
+    assert(r.ok);
+    assert.strictEqual(n, 4, 'nudged three times, then stopped instead of looping');
+    const fin = ev.filter(e => e.type === 'final');
+    assert.strictEqual(fin.length, 1);
+    assert(/Mission not completed/.test(fin[0].text), fin[0].text);
+    assert(!/I think it will work/.test(fin[0].text), 'prose is not a flight report');
+    assert.strictEqual(r.launched, false);
   });
 
   await t('runAgent honours abort and the step cap', async () => {
