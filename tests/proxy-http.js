@@ -283,9 +283,8 @@ const researchFive = {
     assert.strictEqual(r.body.links[1].title, 'esa.int', 'falls back to hostname without www.');
     const sent = JSON.parse(calls[0].opts.body);
     assert.strictEqual(calls[0].url, 'https://api.olostep.com/v1/searches');
-    assert.deepStrictEqual(Object.keys(sent).sort(), ['fast_mode', 'limit', 'query']);
-    assert.strictEqual(sent.limit, 3);
-    assert.strictEqual(sent.fast_mode, true, 'use fast links-only provider mode');
+    assert.deepStrictEqual(Object.keys(sent).sort(), ['limit', 'query']);
+    assert.strictEqual(sent.limit, 3, 'keep provider discovery bounded to three links');
     assert.strictEqual(r.body.partial, true, 'two of five slots filled is a partial answer');
     assert.strictEqual(r.body.partial_reason, 'fewer_sources');
     assert(r.body.timings && r.body.timings.attempts === 1 && r.body.timings.retries === 0, 'timings report one attempt');
