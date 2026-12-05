@@ -36,8 +36,8 @@
     'Required stages, in this order. The kernel tracks them and tells you when one is still open:',
     '1 RESEARCH: call research_mission once with a query specific to this brief.',
     '2 EVALUATE: call get_catalog once, then evaluate_design with your proposed design.',
-    '3 CORRECT: if a gate fails, call suggest_fixes and re-evaluate. Keep the payload the brief requires.',
-    '4 APPLY: call apply_design with the design that passes every gate. That only builds it on the pad.',
+    '3 CORRECT: if a gate fails, call suggest_fixes once and evaluate its first candidate; a joint-search candidate changes several parts at once. If that still fails, change ONE part count and evaluate again. Do not sweep materials by hand.',
+    '4 APPLY: call apply_design with the design that passes every gate. That only builds it on the pad. Do not keep optimising once the gates pass.',
     '5 LAUNCH: call launch. A passing design is not a flown mission.',
     '6 REPORT: only after the flight, write at most 160 words: what you built and why, simulator numbers, flight outcome, one improvement, and 1-3 source URLs you used.',
     '',
@@ -115,6 +115,39 @@
     TIMEOUT: 'The flight did not finish in time.',
     NOT_LAUNCHED: 'The launch did not start.'
   };
+
+  /* A joint physics search over the catalog: the payload's instruments stay fixed and boosters,
+     power, structure and count are varied together. Single-change advice is often not enough
+     (two side boosters cannot reach 100 km carrying radar and a spectrometer), so this is the
+     deterministic fallback both suggest_fixes and the kernel's tail use. Pure simulator calls. */
+  function searchDesigns(S, o) {
+    o = o || {};
+    const keep = (o.keep || []).filter(Boolean);
+    const crew = o.crew || 4;
+    const budget = o.budget || S.DEFAULT_BUDGET;
+    let tried = 0, best = null, bestScore = -Infinity;
+    for (let sb = 0; sb <= 2; sb++) for (let hb = 0; sb + hb <= 2; hb++) {
+      if (sb + hb === 0) continue;
+      for (let sw = 0; sw <= 2; sw++) for (let rtg = 0; rtg <= 1; rtg++) {
+        for (const mat of Object.keys(S.MATS)) {
+          const parts = {};
+          keep.forEach(k => { parts[k] = 1; });
+          if (sb) parts['booster-side'] = sb;
+          if (hb) parts['booster-heavy'] = hb;
+          if (sw) parts['solar-wing'] = sw;
+          if (rtg) parts.rtg = 1;
+          const n = normalizeDesign(S, { parts, material: mat, crew }, budget);
+          if (!n.ok) continue;
+          tried++;
+          const m = metrics(S, n.build);
+          if (!m.passes_all) continue;
+          const score = -m.cost_usd / 1000 + m.efficiency;
+          if (score > bestScore) { bestScore = score; best = { design: designOf(n.build), metrics: m }; }
+        }
+      }
+    }
+    return { tried, best };
+  }
 
   /* ---------- tools + mission stage machine ---------- */
   function makeTools(S, io) {
@@ -209,12 +242,22 @@
       async suggest_fixes(a) {
         const n = normalizeDesign(S, a, state.budget);
         if (!n.ok) return { error: n.errors.join(' ') };
+        const design = designOf(n.build);
         const failing = S.failures(n.build).list.length > 0;
         const raw = failing ? S.advise(n.build) : S.improve(n.build);
-        return {
-          mode: failing ? 'fixes' : 'efficiency_upgrades',
-          candidates: raw.map(c => Object.assign({ change: c.label, design: designOf(c.b) }, metrics(S, c.b)))
-        };
+        let candidates = raw.map(c => Object.assign({ change: c.label, design: designOf(c.b) }, metrics(S, c.b)));
+        /* One-change advice can be insufficient: search the catalog jointly when nothing passes. */
+        const keep = Object.keys(design.parts).filter(k => k === 'camera' || k === 'spectrometer' || k === 'radar');
+        const found = searchDesigns(S, { keep, crew: design.crew, budget: state.budget });
+        if (found.best && !candidates.some(c => c.passes_all)) {
+          const bits = Object.keys(found.best.design.parts).map(k => found.best.design.parts[k] + ' x ' + partName(k)).join(', ');
+          candidates.unshift(Object.assign({
+            change: 'Joint search (passes): ' + bits + ' · ' + ((S.MATS[found.best.design.material] || {}).n || found.best.design.material),
+            design: found.best.design, joint: true
+          }, found.best.metrics));
+        }
+        candidates.sort((x, y) => (y.passes_all ? 1 : 0) - (x.passes_all ? 1 : 0));
+        return { mode: failing ? 'fixes' : 'efficiency_upgrades', candidates, searched: found.tried };
       },
       async apply_design(a) {
         const n = normalizeDesign(S, a, state.budget);
@@ -266,19 +309,31 @@
     function phase() {
       if (io.researchMission && !state.researched) return 'research';
       if (!state.lastCheck) return state.catalogRead ? 'evaluate' : 'plan';
+      /* What is on the pad is what flies: a passing pad means the next stage is launch even if a
+         later evaluation was a different, failing experiment. */
+      if (state.applied && state.appliedCheck && state.appliedCheck.passes_all) {
+        if (!state.launched) return 'launch';
+        if (!state.verified) return 'verify';
+        return 'report';
+      }
       if (!state.lastCheck.passes_all) return 'correct';
-      if (!state.applied || !state.appliedCheck || !state.appliedCheck.passes_all) return 'apply';
-      if (!state.launched) return 'launch';
-      if (!state.verified) return 'verify';
-      return 'report';
+      return 'apply';
     }
 
     /* The kernel finishes the deterministic tail (apply, launch) from the best passing design it
        has actually seen. It never invents a result: it calls the same tools the model would. */
     async function completeMission(emit) {
-      const out = { applied: false, launched: false };
-      if (phase() === 'apply') {
-        const d = state.best || state.lastDesign;
+      const out = { applied: false, launched: false, searched: 0 };
+      if (phase() === 'apply' || phase() === 'correct') {
+        let d = state.best || null;
+        if (!d) {
+          const base = state.lastDesign || (state.applied && state.applied.design);
+          const keep = base ? Object.keys(base.parts).filter(k => k === 'camera' || k === 'spectrometer' || k === 'radar') : [];
+          const found = searchDesigns(S, { keep, crew: (base && base.crew) || 4, budget: state.budget });
+          out.searched = found.tried;
+          d = found.best ? found.best.design : null;
+          if (emit) emit({ type: 'kernel', text: 'No passing design was on hand, so the kernel searched ' + found.tried + ' catalog variants around the payload it had' + (d ? ' and found one that passes every gate.' : ' and found none that passes.') });
+        }
         if (!d) return out;
         if (emit) emit({ type: 'phase', phase: 'apply' });
         if (emit) emit({ type: 'call', id: 'kernel_apply', name: 'apply_design', args: d, kernel: true });
@@ -568,7 +623,7 @@
       if (!stopReason) stopReason = 'the model request budget (' + maxRequests + ') was exhausted at stage ' + tools.phase().toUpperCase();
       const forced = await tools.completeMission(say);
       if (forced.applied || forced.launched) {
-        say({ type: 'kernel', text: 'Kernel finished the deterministic tail (apply, launch) from the best passing design it had seen.' });
+        say({ type: 'kernel', text: 'Kernel completed the remaining stages (apply, launch) so the mission is not left on the pad unflown.' });
       }
       notePhase();
     }
@@ -728,5 +783,5 @@
     return { ok: true, engine: 'autopilot', launched: true, applied, verified: !!(fl && fl.verified) };
   }
 
-  return { STAGES, SYSTEM_PROMPT, normalizeDesign, designOf, metrics, makeTools, runAgent, runAutopilot, parseBrief, cleanText, money, CAUSE, forModel, digest };
+  return { STAGES, SYSTEM_PROMPT, normalizeDesign, designOf, metrics, searchDesigns, makeTools, runAgent, runAutopilot, parseBrief, cleanText, money, CAUSE, forModel, digest };
 });

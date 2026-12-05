@@ -269,6 +269,40 @@ function scripted(steps, seen) {
     assert(ev.some(e => e.type === 'phase' && e.phase === 'launch'), 'stage transitions are emitted');
   });
 
+  await t('suggest_fixes leads with a passing joint-search candidate when one change is not enough', async () => {
+    const tools = A.makeTools(S, fakeIO({ research: false }));
+    await tools.run('set_budget', { budget_usd: 1000000 });
+    const s = await tools.run('suggest_fixes', FAILING);
+    assert(s.candidates.length > 0);
+    assert.strictEqual(s.candidates[0].passes_all, true, 'a radar + spectrometer design at $1M is feasible, so the search must find it');
+    assert.strictEqual(s.candidates[0].joint, true);
+    assert.strictEqual(s.candidates[0].design.parts.radar, 1);
+    assert.strictEqual(s.candidates[0].design.parts.spectrometer, 1);
+    assert(s.searched > 100, 'the joint search is reported: ' + s.searched);
+  });
+
+  await t('with no passing design the kernel searches the catalog and still flies the mission', async () => {
+    const tools = A.makeTools(S, fakeIO({ research: false })), ev = [];
+    await tools.run('set_budget', { budget_usd: 1000000 });
+    const llm = async messages => {
+      const tail = messages[messages.length - 1];
+      if (tail && tail.role === 'user' && /flight director report/i.test(String(tail.content))) return reply('Kernel search report.');
+      return reply(null, call('evaluate_design', FAILING));
+    };
+    const r = await A.runAgent({ brief: 'radar and spectrometer science mission, budget $1M', llm, tools, emit: e => ev.push(e), maxSteps: 4 });
+    assert.strictEqual(r.launched, true, 'the flight happened');
+    assert.strictEqual(r.verified, true);
+    assert(ev.some(e => e.type === 'kernel' && /searched \d+ catalog variants/.test(e.text)), 'the kernel says what it did');
+    assert(ev.some(e => e.type === 'call' && e.kernel && e.name === 'launch'), 'the launch is in the trace');
+    const applied = tools.state.applied.design;
+    assert.strictEqual(applied.parts.radar, 1, 'the payload the brief needs is kept');
+    assert.strictEqual(applied.parts.spectrometer, 1);
+    assert(tools.state.appliedCheck.passes_all);
+    assert(tools.state.appliedCheck.cost_usd <= 1000000, 'inside the brief budget');
+    assert.strictEqual(r.capped, false);
+    assert.strictEqual(r.stats.stage, 'report');
+  });
+
   await t('stage hints cover every state the kernel can be in', async () => {
     const tools = A.makeTools(S, fakeIO({ research: false }));
     const seen = [];
