@@ -9,7 +9,7 @@
   'Radar and spectrometer science mission to orbit, budget $1M',
   'Heavy radar mapper to orbit, budget $1.2M, fastest build'
  ];
- let ctl=null, llmInfo=null;
+ let ctl=null, llmInfo=null, llmProbe=null;
 
  const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e;};
  const trace=$('#ag-trace'), body=$('#agBody');
@@ -28,10 +28,17 @@
   if(llmInfo===null)health();
  }
  function closePanel(){$('#agent').hidden=true;$('#nv-agent').setAttribute('aria-pressed','false');}
+ // The probe must not report "no model" while it is still in flight, or a run started during
+ // the probe would silently drop to the local solver. Callers await the same promise.
  async function health(){
-  llmInfo=false;
-  try{const r=await fetch('/api/agent',{cache:'no-store'});const j=await r.json();llmInfo=j&&j.llm?j:false;}catch(e){llmInfo=false;}
-  meta();
+  if(llmProbe)return llmProbe;
+  llmProbe=(async()=>{
+   try{const r=await fetch('/api/agent',{cache:'no-store'});const j=await r.json();llmInfo=j&&j.llm?j:false;}
+   catch(e){llmInfo=false;}
+   meta();
+   return llmInfo;
+  })();
+  return llmProbe;
  }
  function meta(extra){
   const m=$('#ag-meta');m.textContent='';
@@ -150,6 +157,17 @@
   $('#ag-go').disabled=b;$('#ag-stop').hidden=!b;$('#ag-brief').disabled=b;$('#ag-offline').disabled=b;
   $('#ag-go').textContent=b?'Running…':'Run agent';
  }
+ // Physics completion and visual completion are reported separately: a flight can be verified
+ // by the simulator even when no frame was ever drawn (hidden tab).
+ function flightLine(tools){
+  const f=tools.state.flight;
+  if(!f)return '';
+  const v=f.visual||null;
+  const bits=['flight '+String(f.outcome||'unknown')];
+  if(f.verified===false)bits.push('not verified');
+  if(v)bits.push(v.rendered?'rendered '+v.frames+' frames'+(v.converged?' · picture converged':''):'no frames drawn');
+  return ' · '+bits.join(' · ');
+ }
  function finish(text,sub){
   $('#ag-rtext').textContent=text;$('#ag-rsub').textContent=sub||'';$('#ag-report').hidden=false;scroll();
  }
@@ -161,6 +179,9 @@
   ctl=new AbortController();const signal=ctl.signal;
   trace.textContent='';byId.clear();$('#ag-report').hidden=true;renderSources([]);setBusy(true);
   B.showBuild();
+  // Run must not start before the readiness probe has answered, or it silently loses the LLM.
+  if(llmInfo===null&&!$('#ag-offline').checked)await health();
+  if(signal.aborted){ctl=null;setBusy(false);return;}
   let engine='LLM',stats=null,finalText='',tools=Core.makeTools(S,ioFor());
   const emitKeep=e=>{
    if(e.type==='final'){finalText=e.text;return;}
@@ -190,7 +211,7 @@
    if(!signal.aborted){
     if(!tools.state.verified)add('sys','No verified flight this run, so no flight success is claimed.');
     renderSources(tools.researchUrls());
-    finish(finalText||'No report.',engine+' · '+statsLine(stats));
+    finish(finalText||'No report.',engine+' · '+statsLine(stats)+flightLine(tools));
    }
   }catch(err){
    if(!signal.aborted){add('sys','The run failed: '+(err&&err.message?err.message:err));}

@@ -311,6 +311,8 @@ function setLocked(l){document.querySelectorAll('#bay button,#bay input').forEac
 function launch(){
  if(mode!=='build'||view!=='build')return;closeDeb();actx();
  fl=newFlight(build);prop0=fl.core.prop+fl.boosters.reduce((s,b)=>s+b.prop,0);samples=[];lastSample=-1;simAcc=0;paused=false;visAlt=0;exploded=false;
+ flightLog.physicsAt=null;flightLog.visualAt=null;flightLog.visualConverged=false;flightLog.hiddenFrames=0;
+ flightLog.hiddenAt=null;flightLog.resumedAt=null;flightLog.outcome=null;
  debris.forEach(d=>scene&&scene.remove(d.g));debris.length=0;rebuildRocket();coreDone=false;fairDone=false;deployT=-1;if(rk&&rk.parts['solar-wing'])rk.parts['solar-wing'].forEach(w=>{w.visible=false;});
  mode='countdown';cdT=5.2;setLocked(true);$('#launch').hidden=true;$('#log').innerHTML='';
  $('#tele').hidden=false;$('#speedRow').hidden=false;renderSpeed();$('#hint').textContent='Drag to orbit · Scroll to zoom';setStatus('Countdown');
@@ -331,6 +333,9 @@ function tick(dt){
 function flushEv(){if(!fl||!fl.newEvents)return;fl.newEvents.forEach(s=>{const cls=/lost|fail|crash|below/i.test(s)?'bad':/Apogee|Liftoff/.test(s)?'ok':'';logEv(s,cls,fl.t);announce(s);if(/separation|jettison|cutoff|Max-Q/i.test(s))banner(s);});fl.newEvents.length=0;}
 function endFlight(){
  if(mode==='ended')return;mode='ended';samples.push({t:fl.t,alt:fl.y/1000,v:fl.v});stopRumble();$('#speedRow').hidden=true;
+ /* Physics completion is recorded separately from the visual one: a hidden tab can finish the
+    flight long before a frame is drawn. */
+ flightLog.physicsAt=performance.now();flightLog.outcome=fl.outcome;
  const o=fl.outcome;setStatus(o==='ORBIT'?'Orbit reached':o==='PAD_CRASH'?'Lost on pad':o==='BREAKUP'?'Structural failure':o==='POWER'?'Power failure':'Suborbital');
  if(o==='ORBIT'){blip(660,.2,'sine',.05);setTimeout(()=>blip(880,.3,'sine',.05),180);}
  if((o==='ORBIT'||o==='POWER')&&build.counts['solar-wing']){deployT=0;logEv('Solar arrays deployed','ok',fl.t);banner('Solar arrays deployed');}
@@ -765,10 +770,65 @@ document.addEventListener('change',e=>{const t=e.target;if(!t.dataset)return;
 document.addEventListener('keydown',e=>{if(e.target.matches&&e.target.closest&&e.target.closest('#peek')&&e.key==='Enter'&&e.target.tagName==='INPUT'){e.target.blur();e.stopPropagation();}
  if(e.key==='Escape'&&!$('#peek').hidden){$('#peek').hidden=true;e.stopPropagation();}},true);
 
-/* ---------- main loop ---------- */
+/* ---------- main loop and frame lifecycle ----------
+   Chromium stops firing requestAnimationFrame when the page is occluded or the window is
+   minimised, so neither the physics nor the drawing may depend on it. One clock drives both:
+   the rAF loop is the fast path and a watchdog pump covers a stalled loop from the wall clock.
+   Physics is authoritative and always advances; drawing is deferred while the tab is hidden and
+   picks up again when it is visible. Nothing here can complete a flight: only stepFlight decides. */
 let last=performance.now();
-function loop(now){const dt=Math.min(.1,(now-last)/1000);last=now;try{tick(dt);if(R)frame3D(dt);}catch(err){console.error(err);}requestAnimationFrame(loop);}
+const FRAME_BUDGET=.1,PUMP_MS=1000/30,RAF_STALL_MS=250;
+const flightLog={frames:0,raf:0,pump:0,drawn:0,hiddenFrames:0,simMs:0,drawMs:0,physicsAt:null,visualAt:null,
+ visualConverged:false,hiddenAt:null,resumedAt:null,blurred:null,outcome:null};
+let lastRafAt=0;
+const simDone=()=>!!fl&&(fl.phase==='done'||fl.phase==='crash'||fl.phase==='breakup')&&!!fl.outcome;
+function noteVisual(){
+ if(flightLog.visualConverged||!R||!flightLog.drawn||!simDone())return;
+ if(Math.abs(vis(fl.y)-rky)<2.5){flightLog.visualConverged=true;flightLog.visualAt=performance.now();}
+}
+function advance(now,src){
+ const dt=Math.min(document.hidden?1:FRAME_BUDGET,Math.max(0,(now-last)/1000));last=now;
+ flightLog.frames++;if(src==='raf')flightLog.raf++;else flightLog.pump++;
+ let t=performance.now();
+ try{tick(dt);}catch(err){console.error(err);}
+ const simMs=performance.now()-t;
+ flightLog.simMs=flightLog.simMs?flightLog.simMs*.9+simMs*.1:simMs;
+ if(document.hidden)flightLog.hiddenFrames++;
+ else if(R){
+  t=performance.now();
+  try{frame3D(dt);flightLog.drawn++;}catch(err){console.error(err);}
+  const d=performance.now()-t;
+  flightLog.drawMs=flightLog.drawMs?flightLog.drawMs*.9+d*.1:d;
+ }
+ noteVisual();
+}
+function loop(now){lastRafAt=now;advance(now,'raf');requestAnimationFrame(loop);}
+function framePump(){const now=performance.now();if(now-lastRafAt<RAF_STALL_MS)return;advance(now,'pump');}
+function startFramePump(){if(framePump.timer)return;framePump.timer=setInterval(framePump,PUMP_MS);}
+document.addEventListener('visibilitychange',()=>{
+ if(document.hidden){flightLog.hiddenAt=performance.now();return;}
+ flightLog.resumedAt=performance.now();last=performance.now();
+ if(R&&fl){try{frame3D(1/60);flightLog.drawn++;}catch(e){}noteVisual();}
+});
+window.addEventListener('focus',()=>{last=performance.now();});
+window.addEventListener('blur',()=>{flightLog.blurred=performance.now();});
 refPhotos();init3D();renderAll();renderHero();document.body.dataset.world='earth';setView('hero');logEv('Starter build loaded. Add parts, then launch.','');
-window.__ng={get mode(){return mode;},get fl(){return fl;},launch,get build(){return build;}};
-requestAnimationFrame(loop);
+window.__ngFlight={
+ get status(){
+  const done=simDone();
+  return {mode,phase:fl&&fl.phase,outcome:fl&&fl.outcome,hidden:!!document.hidden,speed,paused,
+   physics:{complete:done,t:fl?fl.t:0,altKm:fl?fl.y/1000:0,maxKm:fl?fl.maxY/1000:0,events:fl?fl.events.slice():[]},
+   visual:{frames:flightLog.frames,rafFrames:flightLog.raf,pumpFrames:flightLog.pump,drawn:flightLog.drawn,
+    hiddenFrames:flightLog.hiddenFrames,altKm:visAlt/1000,rocketY:rky,lagKm:fl?Math.abs(fl.y-visAlt)/1000:null,
+    converged:flightLog.visualConverged,physicsAt:flightLog.physicsAt,visualAt:flightLog.visualAt,
+    hiddenAt:flightLog.hiddenAt,resumedAt:flightLog.resumedAt,blurred:flightLog.blurred,
+    simMs:+flightLog.simMs.toFixed(2),drawMs:+flightLog.drawMs.toFixed(2)},
+   camera:camera?{x:+camera.position.x.toFixed(2),y:+camera.position.y.toFixed(2),z:+camera.position.z.toFixed(2)}:null};
+ }};
+window.__ng={get mode(){return mode;},get fl(){return fl;},launch,get build(){return build;},
+ projectRocket(){if(!camera||!R)return null;const el=$('#stage').getBoundingClientRect();
+  const v=new THREE.Vector3(rkx,rky+3,rkz).project(camera);
+  return {x:+((v.x*.5+.5)*el.width).toFixed(1),y:+((-.5*v.y+.5)*el.height).toFixed(1),w:el.width,h:el.height,
+   onScreen:Math.abs(v.x)<=1&&Math.abs(v.y)<=1&&v.z<=1,rocketY:+rky.toFixed(2),altKm:fl?+fl.y.toFixed(0)/1000:0};}};
+requestAnimationFrame(loop);startFramePump();
 })();

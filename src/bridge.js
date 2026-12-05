@@ -30,26 +30,43 @@ window.__ngBridge=(function(){
   if(build.crew!==target.crew)await step(nb=>{nb.crew=target.crew;},null,'Agent set crew to '+target.crew);
   return clone(build);
  }
- // Fly the rocket on the pad and resolve when the flight ends.
+ // Fly the rocket on the pad and resolve when the physics engine says the flight is over.
+ // It resolves on the simulator's terminal phase, not on the rendered mode: a tab whose
+ // animation frames are suspended still completes the flight, and that must not look like a
+ // timeout. The visual state travels with the result so a report can say what was drawn.
+ function visualState(){
+  const s=window.__ngFlight&&window.__ngFlight.status;
+  if(!s)return null;
+  return {rendered:s.visual.drawn>0,frames:s.visual.drawn,converged:s.visual.converged,
+   hidden_frames:s.visual.hiddenFrames,lag_km:s.visual.lagKm,physics_at:s.visual.physicsAt,visual_at:s.visual.visualAt};
+ }
  function launchAndWait(opts){
   return new Promise(resolve=>{
    prep();
    speed=(opts&&opts.speed)||6;
    launch();
-   if(mode==='build'){resolve({outcome:'NOT_LAUNCHED'});return;}
+   if(mode==='build'){resolve({outcome:'NOT_LAUNCHED',physics_complete:false,visual:visualState()});return;}
    const t0=performance.now();
+   const limit=(opts&&opts.timeout)||300000;
    const iv=setInterval(()=>{
-    if(mode==='ended'&&fl&&fl.outcome){
+    const over=!!fl&&!!fl.outcome&&(fl.phase==='done'||fl.phase==='crash'||fl.phase==='breakup');
+    if(over){
      clearInterval(iv);
      resolve({outcome:fl.outcome,apogee_km:Math.round(fl.maxY/100)/10,flight_time_s:Math.round(fl.t),
       max_q_kpa:typeof fl.maxQ==='number'?Math.round(fl.maxQ/100)/10:null,
-      events:fl.events.slice(0,14).map(e=>({t:Math.round(e.t),s:e.s}))});
-    }else if(performance.now()-t0>(opts&&opts.timeout||300000)){clearInterval(iv);resolve({outcome:'TIMEOUT'});}
+      events:fl.events.slice(0,14).map(e=>({t:Math.round(e.t),s:e.s})),
+      physics_complete:true,visual:visualState()});
+    }else if(performance.now()-t0>limit){
+     clearInterval(iv);
+     resolve({outcome:'TIMEOUT',physics_complete:false,visual:visualState(),
+      note:'The physics engine did not finish within '+Math.round(limit/1000)+' s'+(fl?' (phase '+fl.phase+')':'')+', so no flight result is claimed.'});
+    }
    },250);
   });
  }
  return {
   applyDesign,launchAndWait,
+  getFlight:()=>window.__ngFlight?window.__ngFlight.status:null,
   getBudget:()=>build.budget,
   setBudget:v=>setBudget(v),
   getBuild:()=>clone(build),
