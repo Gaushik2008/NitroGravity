@@ -121,8 +121,8 @@ async function callProvider(query, ms) {
     const upstream = await fetch(SEARCH_URL, {
       method: 'POST', signal: ac.signal,
       headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + KEY() },
-      /* Fast links-only discovery: keep the provider's work small; scrape only selected URLs later. */
-      body: JSON.stringify({ query, limit: SEARCH_LIMIT, fast_mode: true })
+      /* Links-only discovery: keep the provider's work small; scrape only selected URLs later. */
+      body: JSON.stringify({ query, limit: SEARCH_LIMIT })
     });
     if (!upstream.ok) {
       const status = upstream.status;
