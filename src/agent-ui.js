@@ -230,8 +230,7 @@
   const b=el('button');b.id='nv-agent';b.dataset.ag='toggle';b.setAttribute('aria-pressed','false');b.title='Agent Build';
   b.appendChild(document.createTextNode('Agent Build'));
   nav.insertBefore(b,mute);
-  const row=$('.cta-row');
-  if(row){const c=el('button','cta ghost','Open Agent Build');c.dataset.ag='open';row.appendChild(c);}
+  // Hero provides the Agent Build CTA; avoid injecting a duplicate.
   const ex=$('#ag-ex');
   EXAMPLES.forEach(t=>{const x=el('button',null,t);x.type='button';x.dataset.agEx=t;ex.appendChild(x);});
   meta();
