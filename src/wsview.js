@@ -163,7 +163,7 @@
  function grid(B){cx.lineWidth=1;cx.strokeStyle='rgba(255,255,255,.07)';
   for(let i=-6;i<=6;i++){let a=proj([i,0,-6],B),b=proj([i,0,6],B);if(a[2]>.1&&b[2]>.1){cx.beginPath();cx.moveTo(a[0],a[1]);cx.lineTo(b[0],b[1]);cx.stroke();}a=proj([-6,0,i],B);b=proj([6,0,i],B);if(a[2]>.1&&b[2]>.1){cx.beginPath();cx.moveTo(a[0],a[1]);cx.lineTo(b[0],b[1]);cx.stroke();}}}
  function faces(B,tr){const out=[];const list=M.faces;
-  for(let i=0;i<list.length;i++){const f=list[i];if(pb&&pb.cur.gone[f.pid]&&!pb.breakT)continue;if(pb&&pb.cur.gone[f.pid]&&pb.breakT)continue;
+  for(let i=0;i<list.length;i++){const f=list[i];
    const pv=[];let ok=true,zs=0;
    for(let k=0;k<f.v.length;k++){let v=f.v[k];if(tr)v=tr(v,f.pid);const s=proj(v,B);if(s[2]<.2){ok=false;break;}pv.push(s);zs+=s[2];}
    if(!ok)continue;
@@ -201,9 +201,18 @@
   const gh=(s.y)*ppm*.5;const gl=H*.78+gh;if(gl<H){cx.fillStyle='#1a2233';cx.fillRect(0,gl,W,H-gl);cx.fillStyle='#0f1522';cx.fillRect(0,gl,W,2);}
   // speed streaks
   cx.strokeStyle='rgba(255,255,255,.16)';cx.lineWidth=1;const v=Math.abs(s.v),off=(s.y*.9)%140;for(let i=0;i<14;i++){const x=(i*97+13)%W,y=((i*61)%H+off*1.0)%H,l=Math.min(60,v*.12);cx.beginPath();cx.moveTo(x,y);cx.lineTo(x,y-l);cx.stroke();}
-  let tr=null;const cg=A.cg;
-  if(pb.roll){const r=pb.roll,cr=Math.cos(r),sr=Math.sin(r);tr=(v,pid)=>{const x=v[0],y=v[1]-cg;return [x*cr-y*sr,x*sr+y*cr+cg,v[2]];};}
-  if(pb.breakT){const t=Math.max(0,pb.cur.t-pb.breakT);tr=(v,pid)=>{let h=0;for(let i=0;i<pid.length;i++)h=(h*31+pid.charCodeAt(i))|0;const a=(h&255)/255*6.28,d=((h>>8)&255)/255+.3;return [v[0]+Math.cos(a)*d*t*2.2,v[1]+((h>>16)&15)/15*t-t*t*.6,v[2]+Math.sin(a)*d*t*2.2];};}
+  const cg=A.cg,gone=s.gone||{},pivot={},hsh=id=>{let h=0;for(let i=0;i<id.length;i++)h=(h*31+id.charCodeAt(i))|0;return h;};
+  A.parts.forEach(q=>{pivot[q.p.id]=[q.p.kind==='booster'?(q.p.n>1?1:0):0,q.ycg];});
+  const roll=pb.roll,cr=Math.cos(roll||0),sr=Math.sin(roll||0),bt=pb.breakT?Math.max(0,pb.cur.t-pb.breakT):0;
+  /* separated stages stay in the scene: they peel away from the rocket, tumble and fall behind it */
+  const tr=(v,pid)=>{let x=v[0],y=v[1],z=v[2];
+   if(gone[pid]){const h=hsh(pid),dtm=Math.max(0,s.t-gone[pid]),a=(h&255)/255*6.28,sp=.6+((h>>8)&15)/15,pv=pivot[pid]||[0,y];
+    const ang=((h>>12)&1?1:-1)*dtm*(.5+((h>>4)&7)/8),ca=Math.cos(ang),sa=Math.sin(ang),py=pv[1];
+    const dx=x-0,dy=y-py;x=dx*ca-dy*sa;y=dx*sa+dy*ca+py;
+    x+=Math.cos(a)*sp*dtm*.6;z+=Math.sin(a)*sp*dtm*.6;y+=-(.8*dtm+.5*1.6*dtm*dtm);return [x,y,z];}
+   if(roll){const yy=y-cg;x=v[0]*cr-yy*sr;y=v[0]*sr+yy*cr+cg;}
+   if(bt){const h=hsh(pid),a=(h&255)/255*6.28,d=((h>>8)&255)/255+.3;x+=Math.cos(a)*d*bt*2.2;y+=((h>>16)&15)/15*bt-bt*bt*.6;z+=Math.sin(a)*d*bt*2.2;}
+   return [x,y,z];};
   const list=faces(B,tr);
   // flame
   if(s.F>0&&!pb.breakT){const fl=A.parts.filter(q=>q.eng&&!pb.cur.gone[q.p.id]);const tflick=.8+.4*Math.sin(pb.cur.t*60);
@@ -218,7 +227,7 @@
   if(s.tumble){cx.fillStyle='#ff6b5b';cx.font='700 14px Inter,system-ui,sans-serif';cx.textAlign='center';cx.fillText('TUMBLING',W/2,H*.12);}
  }
  function startFly(){if(!A.ready)return;const f=WS.fly(D,A);if(!f.samples.length){return;}pb={f:f,i:0,t:0,speed:3,cur:f.samples[0],roll:0,breakT:0,evi:0,done:false};mode='fly';
-  cam.yaw=.55;cam.pitch=.12;cam.dist=Math.max(6,A.height*1.9);cam.ty=A.height*.55;root.classList.add('flying');$('#wsDeb').hidden=true;$('#wsFly').hidden=false;$('#wsLog').innerHTML='';last=0;loop();}
+  cam.yaw=.55;cam.pitch=.12;cam.dist=Math.max(12,A.height*3.2);cam.ty=A.height*.55;root.classList.add('flying');$('#wsDeb').hidden=true;$('#wsFly').hidden=false;$('#wsLog').innerHTML='';last=0;loop();}
  let last=0;
  function loop(){cancelAnimationFrame(raf);raf=requestAnimationFrame(ts=>{if(mode!=='fly')return;const dt=last?Math.min(.05,(ts-last)/1000):.016;last=ts;
   if(!pb.done){pb.t+=dt*pb.speed*(pb.f.samples.length>400?2.2:1);const S=pb.f.samples;while(pb.i<S.length-1&&S[pb.i+1].t<=pb.t)pb.i++;pb.cur=S[pb.i];

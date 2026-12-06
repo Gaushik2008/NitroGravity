@@ -183,8 +183,8 @@ const WS=(function(){
    let F=0;
    if(cur&&coast<=0){
     if(cur.coreMdot>0&&cp0>0){const dm=Math.min(cp0,cur.coreMdot*dt),fr=dm/(cur.coreMdot*dt);F+=Math.max(0,cur.coreF-pa*cur.coreAe)*fr;cp0-=dm;}
-    bs.forEach(b=>{if(b.prop>0){const dm=Math.min(b.prop,b.mdot*dt),fr=dm/(b.mdot*dt);F+=Math.max(0,b.F-pa*b.Ae)*fr;b.prop-=dm;if(b.prop<=1e-6){b.prop=0;gone[b.id]=1;ev(t,'Strap-on boosters burned out and separated at '+(y/1000).toFixed(1)+' km');}}});
-    if(cp0<=1e-6&&bs.every(b=>b.prop<=0)){ev(t,'Stage '+cur.n+' burnout at '+(y/1000).toFixed(1)+' km');coast=.6;A.parts.forEach(q=>{if(q.p.stage===cur.n)gone[q.p.id]=1;});separated=true;stIx++;cur=sg[stIx]||null;cp0=cur?cur.coreProp:0;bs=cur?cur.boosters.map(b=>Object.assign({},b)):[];}}
+    bs.forEach(b=>{if(b.prop>0){const dm=Math.min(b.prop,b.mdot*dt),fr=dm/(b.mdot*dt);F+=Math.max(0,b.F-pa*b.Ae)*fr;b.prop-=dm;if(b.prop<=1e-6){b.prop=0;gone[b.id]=t||.001;ev(t,'Strap-on boosters burned out and separated at '+(y/1000).toFixed(1)+' km');}}});
+    if(cp0<=1e-6&&bs.every(b=>b.prop<=0)){ev(t,'Stage '+cur.n+' burnout at '+(y/1000).toFixed(1)+' km');coast=.6;A.parts.forEach(q=>{if(q.p.stage===cur.n&&!gone[q.p.id])gone[q.p.id]=t||.001;});separated=true;stIx++;cur=sg[stIx]||null;cp0=cur?cur.coreProp:0;bs=cur?cur.boosters.map(b=>Object.assign({},b)):[];}}
    else if(coast>0){coast-=dt;if(coast<=0&&cur)ev(t,'Ignition, stage '+cur.n);}
    m=total();
    const drag=.5*rho*v*Math.abs(v)*(cdA);
