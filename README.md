@@ -6,7 +6,6 @@
 
 **An interactive 3D rocket-design and mission-simulation experience.**
 
-[![Branch](https://img.shields.io/badge/branch-freebuff-74d9ff?style=for-the-badge)](https://github.com/Gaushik2008/NitroGravity/tree/freebuff)
 [![Build](https://img.shields.io/badge/build-node%20build.js-ff6a2b?style=for-the-badge)](#build--run)
 [![Engine](https://img.shields.io/badge/3D-Three.js-74d9ff?style=for-the-badge)](https://threejs.org/)
 [![Platform](https://img.shields.io/badge/platform-web-9aa4b2?style=for-the-badge)](https://nitrogravity.vercel.app/)
@@ -246,7 +245,6 @@ flowchart TB
 ```bash
 git clone https://github.com/Gaushik2008/NitroGravity.git
 cd NitroGravity
-git switch freebuff
 node build.js
 ```
 
@@ -285,15 +283,15 @@ The following results were recorded during the engineering update associated wit
 | UI E2E | A jsdom assertion remained unresolved |
 | Local Chromium | Panel rendered; offline ORBIT agent run completed with 2,969 frames and a report |
 
-The two flight-lifecycle failures were reproduced on the then-current base commit and attributed to the test harness's synthetic click behaviour. They were not removed or weakened. The deployed preview was behind Vercel Deployment Protection, so the deployed page itself was not independently inspected in that verification; browser rendering was checked against the matching local build.
+The two flight-lifecycle failures were reproduced on the previously tested code and attributed to the test harness's synthetic click behaviour. They were not removed or weakened. The deployed preview was behind Vercel Deployment Protection, so the deployed page itself was not independently inspected in that verification; browser rendering was checked against the matching local build.
 
 ## Deploy to Vercel
 
-1. Import the repository into Vercel.
+1. Import this repository into Vercel.
 2. Keep the project root at the repository root.
 3. The repository's `vercel.json` configures the build and serverless API routes.
 4. Add provider keys under **Project Settings → Environment Variables**.
-5. Deploy a Preview from the feature branch before promoting anything to production.
+5. Deploy using your preferred Vercel deployment workflow.
 
 | Variable | Required | Purpose |
 |---|---|---|
@@ -331,6 +329,6 @@ The project has a working mission-design experience, assembled-vehicle reporting
 **NITROGRAVITY**  
 *Build with evidence. Fly with physics.*
 
-[Repository](https://github.com/Gaushik2008/NitroGravity) · [Preview branch](https://github.com/Gaushik2008/NitroGravity/tree/freebuff) · [Production site](https://nitrogravity.vercel.app/)
+[Repository](https://github.com/Gaushik2008/NitroGravity) · [Production site](https://nitrogravity.vercel.app/)
 
 </div>
