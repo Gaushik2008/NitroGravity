@@ -10,7 +10,7 @@
 [![Engine](https://img.shields.io/badge/3D-Three.js-74d9ff?style=for-the-badge)](https://threejs.org/)
 [![Platform](https://img.shields.io/badge/platform-web-9aa4b2?style=for-the-badge)](https://nitrogravity.vercel.app/)
 
-[Launch application](https://nitrogravity.vercel.app/) · [Source code](https://github.com/Gaushik2008/NitroGravity) · [Hackathon notes](docs/HACKATHON.md)
+[Launch application](https://nitrogravity.vercel.app/) · [Source code](https://github.com/Gaushik2008/NitroGravity) · [Hackathon notes](docs/HACKATHON.md) · [Pitch deck (PDF)](docs/NitroGravity_Hackathon_Pitch.pdf) · [Pitch deck (live)](https://canva.link/7gsan75es8b780c)
 
 </div>
 
