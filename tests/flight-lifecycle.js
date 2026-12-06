@@ -193,7 +193,11 @@ async function fly(w, design, opts) {
     const first = d.querySelector('#ag-trace li');
     assert(!/Local solver/.test(first ? first.textContent : ''), 'the run did not drop to the local solver: ' + (first && first.textContent));
     assert(posts.length >= 4, 'the model was actually called: ' + posts.length);
-    assert.strictEqual(d.querySelector('#ag-rtext').textContent, 'LLM report after the flight.');
+    // The kernel keeps the model's answer verbatim and appends a provenance note carrying the
+    // sources that were actually retrieved, so neither half may be dropped.
+    const rtext = d.querySelector('#ag-rtext').textContent;
+    assert(rtext.indexOf('LLM report after the flight.') === 0, 'model answer kept verbatim: ' + rtext);
+    assert(/Research provenance: live Olostep retrieval[\s\S]*https:\/\/nasa\.gov\/a/.test(rtext), 'provenance note cites the retrieved source: ' + rtext);
     assert(/nvidia\/nemotron-test/.test(d.querySelector('#ag-rsub').textContent), d.querySelector('#ag-rsub').textContent);
     assert.strictEqual(w.__ngFlight.status.physics.complete, true, 'and the flight really ran');
     w.close();

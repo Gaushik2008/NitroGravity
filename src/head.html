@@ -1,3 +1,4 @@
+<meta charset="utf-8">
 <title>Nitro Gravity</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -468,7 +469,8 @@ body:has(#app.ws) #ref{display:none}
     <section class="sec"><h2>Destination</h2><div class="wsel" id="wsel"></div></section>
   <section class="sec" aria-labelledby="hg"><h2 id="hg">Pre-flight gauges</h2><div class="gauges" id="gauges"></div></section>
 
-  <section class="sec" aria-labelledby="specs"><h2 id="specs">Rocket specifications</h2>
+  <section class="sec" aria-labelledby="specs"><h2 id="specs">Vehicle specification</h2>
+   <p class="fine">Measured on the rocket currently on the pad: mass, ideal delta-v and the requirement check. Change a part and every number here moves with it.</p>
    <div id="rocket-specs" class="specs-panel"></div>
   </section>
 
@@ -490,6 +492,7 @@ body:has(#app.ws) #ref{display:none}
   <div id="ws" hidden role="region" aria-label="Rocket workshop">
    <aside id="wsL" aria-label="Parts">
     <input id="wsName" type="text" maxlength="40" aria-label="Rocket name" value="My rocket">
+    <p class="ws-note">Workshop rockets are modelled from raw geometry, with their own mass, thrust and stability model, and they fly here on the bench. The mission pad in Build flies the catalogue parts, so the two are separate vehicles.</p>
     <div class="ws-line"><select id="wsTpl" aria-label="Template"></select><button id="wsTplGo">Load</button></div>
     <h4>Parts, top to bottom</h4><ul id="wsList"></ul>
     <div class="ws-line"><select id="wsAddKind" aria-label="Part type"></select><button id="wsAdd" class="pri">Add</button></div>
