@@ -460,23 +460,7 @@ body:has(#app.ws) #ref{display:none}
   </nav>
   <div class="bay-body">
   <section class="sb-rules" aria-labelledby="rl"><h2 id="rl">Recent launches</h2><ul><li class="ok"><b>Aster-1</b><span>Weather imager · Orbit, 412 km</span><em>Nov 28</em></li><li class="ok"><b>Kestrel Two</b><span>Radar mapper · Orbit, 187 km</span><em>Nov 21</em></li><li class="bad"><b>Mantis</b><span>Science lander · Lost, tumbled at 6 km</span><em>Nov 14</em></li><li class="ok"><b>Halcyon</b><span>Comms relay · Orbit, 640 km</span><em>Nov 03</em></li><li class="bad"><b>Brackish</b><span>Cargo test · Fell short at 71 km</span><em>Oct 26</em></li></ul></section>
-  <section class="sec" aria-labelledby="mp"><h2 id="mp">Mission planner</h2>
-   <div class="mp-fields">
-    <label for="mission-destination">Destination</label>
-    <input type="text" id="mission-destination" placeholder="e.g., Low Earth Orbit, Moon, Mars, GEO" autocomplete="off">
-    <label for="mission-purpose">Purpose</label>
-    <input type="text" id="mission-purpose" placeholder="e.g., Weather prediction, Communications, Scientific research, Earth observation" autocomplete="off">
-    <label for="mission-payload-mass">Payload mass (kg)</label>
-    <input type="number" id="mission-payload-mass" placeholder="e.g., 500" min="1" max="5000" step="1">
-    <label for="mission-orbit-alt">Target altitude (km)</label>
-    <input type="number" id="mission-orbit-alt" placeholder="e.g., 400" min="100" max="50000" step="1">
-    <p class="fine err" id="mp-err" role="alert" hidden></p>
-    <button class="btn pri" id="generate-specs">Generate specifications</button>
-   </div>
-   <div id="mission-suggestions" class="mp-suggestions" hidden></div>
-  </section>
-
-  <section class="sec"><h2>Destination</h2><div class="wsel" id="wsel"></div></section>
+    <section class="sec"><h2>Destination</h2><div class="wsel" id="wsel"></div></section>
   <section class="sec" aria-labelledby="hg"><h2 id="hg">Pre-flight gauges</h2><div class="gauges" id="gauges"></div></section>
 
   <section class="sec" aria-labelledby="specs"><h2 id="specs">Rocket specifications</h2>
@@ -502,7 +486,6 @@ body:has(#app.ws) #ref{display:none}
    <aside id="wsL" aria-label="Parts">
     <input id="wsName" type="text" maxlength="40" aria-label="Rocket name" value="My rocket">
     <div class="ws-line"><select id="wsTpl" aria-label="Template"></select><button id="wsTplGo">Load</button></div>
-    <label class="f"><span>Default material</span><select id="wsMat"></select></label>
     <h4>Parts, top to bottom</h4><ul id="wsList"></ul>
     <div class="ws-line"><select id="wsAddKind" aria-label="Part type"></select><button id="wsAdd" class="pri">Add</button></div>
     <h4>Versions</h4><div class="ws-line"><input id="wsVName" type="text" maxlength="40" placeholder="Name this version" aria-label="Version name"><button id="wsVSave" class="pri">Save</button></div><ul id="wsVers"></ul>

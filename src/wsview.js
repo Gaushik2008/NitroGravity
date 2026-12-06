@@ -34,7 +34,7 @@
   const L=$('#wsList');
   const rows=[...A.rows].reverse();
   L.innerHTML=rows.map(w=>{const p=w.p,k=K[p.kind];return '<li><button class="ws-row'+(p.id===sel?' on':'')+'" data-sel="'+p.id+'"><i style="background:'+WS.colorOf(D,p)+'"></i><span class="nm">'+esc(p.name||k.name)+'</span><em>'+(SKINK[p.kind]&&p.mat?MATS[p.mat].n+' · ':'')+(p.stage>0?'Stage '+p.stage:(p.kind==='fin'||p.kind==='booster'?'Side':'Top'))+'</em></button></li>';}).join('')||'<li class="ws-empty">No parts yet. Add one below.</li>';
-  $('#wsName').value=D.name;$('#wsMat').value=D.mat;
+  $('#wsName').value=D.name;
   const s=$('#wsStats'),m=A.mass;
   const nb=A.checks.filter(c=>c.k==='bad').length,chip=A.ok?'<b class="ok">Ready to launch</b>':'<b class="bad">'+nb+' to fix</b>';
   s.innerHTML=[['Launch mass',fmt(m.wet)+' kg'],['Propellant',fmt(m.prop)+' kg'],['Thrust-to-weight',A.twr?A.twr.toFixed(2):'0'],['Delta-v',fmt(A.dv)+' m/s'],['Stability',(A.margin||0).toFixed(1)+' cal'],['Height',A.height.toFixed(1)+' m'],['Cost','$'+(A.cost/1e6).toFixed(2)+'M'],['Build',Math.max(1,Math.round(A.days))+' days']].map(x=>'<div><span>'+x[0]+'</span><b>'+x[1]+'</b></div>').join('')+'<div class="st">'+chip+'</div>';
@@ -82,8 +82,6 @@
   refresh(true);});
  $('#wsList').addEventListener('click',e=>{const b=e.target.closest('[data-sel]');if(!b)return;sel=b.dataset.sel;panels(true);draw();});
  $('#wsName').addEventListener('change',e=>{push();D.name=e.target.value.slice(0,40)||'My rocket';save();});
- $('#wsMat').innerHTML=Object.keys(MATS).filter(x=>x!=='custom'||MATS.custom).map(x=>'<option value="'+x+'">'+MATS[x].n+'</option>').join('');
- $('#wsMat').addEventListener('change',e=>{push();D.mat=e.target.value;refresh(true);});
  $('#wsAddKind').innerHTML=Object.keys(K).map(k=>'<option value="'+k+'">'+K[k].name+'</option>').join('');
  $('#wsAdd').addEventListener('click',()=>{const kind=$('#wsAddKind').value;push();const p=WS.mk(kind);let at=D.parts.length;
   if(kind==='engine')at=0;else if(K[kind].stack){const i=D.parts.findIndex(q=>q.id===sel);const nose=D.parts.findIndex(q=>q.kind==='nose');at=i>=0&&K[D.parts[i].kind].stack?i+1:(nose>=0?nose:D.parts.length);if(kind==='nose')at=D.parts.length;}
