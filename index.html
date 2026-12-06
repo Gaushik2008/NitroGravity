@@ -108,7 +108,7 @@ body:has(#peek:not([hidden])) #app{grid-template-columns:var(--sbw) var(--peekw)
 /* ---------- landing hero ---------- */
 #app.hero #bar,#app.hero #hudTL,#app.hero #hudTR,#app.hero #log{display:none}
 #hero{position:absolute;inset:0;z-index:3;display:none;flex-direction:column;justify-content:flex-end;gap:clamp(18px,3.2vh,34px);padding:72px clamp(18px,5vw,76px) clamp(18px,4vh,44px);background:linear-gradient(90deg,rgba(2,4,9,.92) 0%,rgba(2,4,9,.74) 42%,rgba(2,4,9,.34) 70%,transparent 94%),linear-gradient(0deg,rgba(2,4,9,.94) 0,transparent 46%);pointer-events:none}
-#app.hero #hero{display:flex;animation:heroIn .9s var(--ease) both}
+#app.hero #hero{display:flex;animation:heroBg 1.2s ease both}
 #hero button,#hero .strip{pointer-events:auto}
 .hero-main{display:flex;flex-direction:column;align-items:flex-start;max-width:100%}
 .eyebrow{display:flex;align-items:center;gap:14px;margin:0 0 clamp(10px,2.2vh,22px);font:600 11px/1 var(--body);letter-spacing:.26em;text-transform:uppercase;color:var(--muted)}
@@ -132,6 +132,25 @@ body:has(#peek:not([hidden])) #app{grid-template-columns:var(--sbw) var(--peekw)
 .strip b{font:500 clamp(17px,2.1vw,26px)/1.1 var(--mono);letter-spacing:-.03em;word-break:break-word}
 .strip b span{font:500 .5em var(--body);letter-spacing:0;color:var(--muted);margin-left:6px}
 @keyframes heroIn{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
+@keyframes heroBg{from{opacity:0}to{opacity:1}}
+/* hero choreography: eyebrow rule draws, headline slides up, title letters rise out of blur, copy, buttons and stat cells follow */
+@media (prefers-reduced-motion:no-preference){
+#app.hero .eyebrow{animation:heroIn .7s var(--ease) .15s both}
+#app.hero .eyebrow::after{transform-origin:left;animation:ruleDraw .9s var(--ease) .5s both}
+#app.hero .serif-line{animation:heroIn .8s var(--ease) .3s both}
+#hTitle .lt{display:inline-block;animation:letterUp .9s var(--ease) both;animation-delay:calc(.42s + var(--i)*70ms)}
+#app.hero p.copy{animation:heroIn .8s var(--ease) .95s both}
+#app.hero .cta-row .cta{animation:heroIn .8s var(--ease) both}#app.hero .cta-row .cta:nth-child(1){animation-delay:1.1s}#app.hero .cta-row .cta:nth-child(2){animation-delay:1.2s}
+#app.hero .strip{animation:heroIn .9s var(--ease) 1.25s both}
+#app.hero .strip div{animation:cellIn .7s var(--ease) both;animation-delay:calc(1.35s + var(--i)*90ms)}
+.cta .arr{animation:arrNudge 2.6s ease-in-out 2.6s infinite}.cta:hover .arr{animation:none}
+.cta:active{transform:scale(.97);transition-duration:.08s}
+}
+@keyframes ruleDraw{from{transform:scaleX(0)}to{transform:none}}
+@keyframes letterUp{from{opacity:0;transform:translateY(.38em) rotate(2deg);filter:blur(14px)}to{opacity:1;transform:none;filter:blur(0)}}
+@keyframes cellIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@keyframes arrNudge{0%,70%,100%{transform:none}80%{transform:translateX(4px)}90%{transform:translateX(0)}}
+.strip b{font-variant-numeric:tabular-nums}.strip .u{display:inline;font:500 .5em var(--body);color:var(--muted);margin-left:6px}
 
 /* ---------- gauges ---------- */
 .gauges{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
@@ -2642,14 +2661,19 @@ const COPY={
  mars:{eye:'Mission : <b>The red frontier</b>',t:'Mars',c:'A dusty, cold world with a very thin atmosphere and 38% of Earth’s gravity. Fewer drag losses, but every kilogram you carry still counts against the budget.',s:[['Surface gravity','3.71','m/s²'],['Air density','0.020','kg/m³'],['Planet radius','3,390','km'],['Planet type','Terrestrial','']]}
 };
 const WN={earth:'Earth',moon:'Moon',mars:'Mars'};
+function countUp(){if(RM)return;document.querySelectorAll('#hStrip b[data-v]').forEach((el,k)=>{const v=el.dataset.v,m=v.match(/^[\d,]*\.?\d+$/);if(!m)return;const dec=(v.split('.')[1]||'').length,end=parseFloat(v.replace(/,/g,'')),t0=performance.now()+500+k*90,dur=1100,com=v.includes(',');
+  const fmt=n=>com?n.toLocaleString('en-US',{minimumFractionDigits:dec,maximumFractionDigits:dec}):n.toFixed(dec);el.textContent=fmt(0);
+  (function f(t){const p=Math.max(0,Math.min(1,(t-t0)/dur)),e=1-Math.pow(1-p,4);el.textContent=fmt(end*e);if(p<1)requestAnimationFrame(f);else el.textContent=v;})(performance.now());});}
 function renderHero(){const w='earth',c=COPY[w];
  $('#wtabs').innerHTML='';
- $('#hEye').innerHTML=c.eye;$('#hTitle').textContent=c.t;$('#hCopy').textContent=c.c;
- $('#hStrip').innerHTML=c.s.map(x=>'<div><small>'+x[0]+'</small><b>'+x[1]+(x[2]?'<span>'+x[2]+'</span>':'')+'</b></div>').join('');
+ $('#hEye').innerHTML=c.eye;$('#hCopy').textContent=c.c;
+ const ht=$('#hTitle');ht.setAttribute('aria-label',c.t);ht.innerHTML=[...c.t].map((ch,i)=>'<span class="lt" aria-hidden="true" style="--i:'+i+'">'+ch+'</span>').join('');
+ $('#hStrip').innerHTML=c.s.map((x,i)=>'<div style="--i:'+i+'"><small>'+x[0]+'</small><b data-v="'+x[1]+'">'+x[1]+'</b>'+(x[2]?'<span class="u">'+x[2]+'</span>':'')+'</div>').join('');
+ countUp();
  $('#wsel').innerHTML='';}
 function setWorld(w){if(mode!=='build')return;document.body.dataset.world='earth';applyWorld('earth');renderHero();renderAll();}
 function setView(v){if(mode!=='build'&&v==='hero')return;view=v;$('#app').classList.toggle('hero',v==='hero');$('#app').classList.toggle('ws',v==='workshop');if(window.NGWS)NGWS.show(v==='workshop');if(v==='workshop'&&innerWidth>900&&bayOpen()&&!wsAuto){wsAuto=1;setBay(false);}document.querySelectorAll('.sb-nav [data-view],#mnav nav [data-view]').forEach(b=>b.setAttribute('aria-current',String(b.dataset.view===v)));renderTop();
- cam.user=0;cam.pol=v==='hero'?1.42:1.32;cam.dist=v==='hero'?(innerWidth<900?34:24):17;if(v==='build')renderAll();
+ cam.user=0;cam.pol=v==='hero'?1.42:1.32;cam.dist=v==='hero'?(innerWidth<900?34:24):17;if(v==='hero'&&!RM&&camD){camD=cam.dist*1.7;camP=cam.pol-.28;}if(v==='build')renderAll();
  setTimeout(resize,30);}
 
 /* ---------- side panel (engineering bay) ---------- */

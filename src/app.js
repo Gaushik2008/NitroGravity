@@ -476,14 +476,19 @@ const COPY={
  mars:{eye:'Mission : <b>The red frontier</b>',t:'Mars',c:'A dusty, cold world with a very thin atmosphere and 38% of Earth’s gravity. Fewer drag losses, but every kilogram you carry still counts against the budget.',s:[['Surface gravity','3.71','m/s²'],['Air density','0.020','kg/m³'],['Planet radius','3,390','km'],['Planet type','Terrestrial','']]}
 };
 const WN={earth:'Earth',moon:'Moon',mars:'Mars'};
+function countUp(){if(RM)return;document.querySelectorAll('#hStrip b[data-v]').forEach((el,k)=>{const v=el.dataset.v,m=v.match(/^[\d,]*\.?\d+$/);if(!m)return;const dec=(v.split('.')[1]||'').length,end=parseFloat(v.replace(/,/g,'')),t0=performance.now()+500+k*90,dur=1100,com=v.includes(',');
+  const fmt=n=>com?n.toLocaleString('en-US',{minimumFractionDigits:dec,maximumFractionDigits:dec}):n.toFixed(dec);el.textContent=fmt(0);
+  (function f(t){const p=Math.max(0,Math.min(1,(t-t0)/dur)),e=1-Math.pow(1-p,4);el.textContent=fmt(end*e);if(p<1)requestAnimationFrame(f);else el.textContent=v;})(performance.now());});}
 function renderHero(){const w='earth',c=COPY[w];
  $('#wtabs').innerHTML='';
- $('#hEye').innerHTML=c.eye;$('#hTitle').textContent=c.t;$('#hCopy').textContent=c.c;
- $('#hStrip').innerHTML=c.s.map(x=>'<div><small>'+x[0]+'</small><b>'+x[1]+(x[2]?'<span>'+x[2]+'</span>':'')+'</b></div>').join('');
+ $('#hEye').innerHTML=c.eye;$('#hCopy').textContent=c.c;
+ const ht=$('#hTitle');ht.setAttribute('aria-label',c.t);ht.innerHTML=[...c.t].map((ch,i)=>'<span class="lt" aria-hidden="true" style="--i:'+i+'">'+ch+'</span>').join('');
+ $('#hStrip').innerHTML=c.s.map((x,i)=>'<div style="--i:'+i+'"><small>'+x[0]+'</small><b data-v="'+x[1]+'">'+x[1]+'</b>'+(x[2]?'<span class="u">'+x[2]+'</span>':'')+'</div>').join('');
+ countUp();
  $('#wsel').innerHTML='';}
 function setWorld(w){if(mode!=='build')return;document.body.dataset.world='earth';applyWorld('earth');renderHero();renderAll();}
 function setView(v){if(mode!=='build'&&v==='hero')return;view=v;$('#app').classList.toggle('hero',v==='hero');$('#app').classList.toggle('ws',v==='workshop');if(window.NGWS)NGWS.show(v==='workshop');if(v==='workshop'&&innerWidth>900&&bayOpen()&&!wsAuto){wsAuto=1;setBay(false);}document.querySelectorAll('.sb-nav [data-view],#mnav nav [data-view]').forEach(b=>b.setAttribute('aria-current',String(b.dataset.view===v)));renderTop();
- cam.user=0;cam.pol=v==='hero'?1.42:1.32;cam.dist=v==='hero'?(innerWidth<900?34:24):17;if(v==='build')renderAll();
+ cam.user=0;cam.pol=v==='hero'?1.42:1.32;cam.dist=v==='hero'?(innerWidth<900?34:24):17;if(v==='hero'&&!RM&&camD){camD=cam.dist*1.7;camP=cam.pol-.28;}if(v==='build')renderAll();
  setTimeout(resize,30);}
 
 /* ---------- side panel (engineering bay) ---------- */
