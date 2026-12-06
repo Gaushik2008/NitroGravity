@@ -616,9 +616,8 @@ const fmt=n=>Math.round(n).toLocaleString('en-US');
 function plan(){return recommend({dest:parseDest(mission.dest),purp:parsePurp(mission.purp),payload:mission.payload,budget:build.budget});}
 function parseMat(t){t=(t||'').toLowerCase();if(MATS.user&&t.trim()&&t.indexOf(MATS.user.n.toLowerCase())>=0)return 'user';return /lith/.test(t)?'al-lithium':/custom|blend|mix/.test(t)?'custom':/steel|iron/.test(t)?'steel':/titan/.test(t)?'titanium':/carbon|compos|cfrp|fib/.test(t)?'cfrp':/print|3d|additive/.test(t)?'printed':/reclaim|scrap|recycl|reuse/.test(t)?'reclaimed':/alum/.test(t)?'al-standard':null;}
 function setBudget(v){build.budget=clamp(Math.round(v),1e6,500e6);cache.clear();renderAll();}
-function refPhotos(){const P=$('#ref');if(P&&!P.querySelector('img')&&IM.length){IM.forEach(b=>{const i=new Image();i.alt='Real launch photograph';i.src='data:image/jpeg;base64,'+b;P.insertBefore(i,P.firstChild);});}}
 function pkPhotos(){const P=$('.pk-ph');if(P&&!P.querySelector('img')&&IM.length){IM.forEach(b=>{const i=new Image();i.alt='';i.src='data:image/jpeg;base64,'+b;P.insertBefore(i,P.firstChild);});}}
-function pkAct(a){const P=$('#peek');refPhotos();
+function pkAct(a){const P=$('#peek');
  if(a==='open'){pkStep=0;if(innerWidth>900&&innerWidth<1280&&bayOpen()){peekCollapsed=true;setBay(false);}P.hidden=false;pkPhotos();renderPeek();setTimeout(()=>{const x=$('#f-name');if(x)x.focus();},60);return;}
  if(a==='close'){closePeek();return;}
  if(a==='back'){pkStep=Math.max(0,pkStep-1);renderPeek();return;}
@@ -718,7 +717,7 @@ document.addEventListener('visibilitychange',()=>{
 });
 window.addEventListener('focus',()=>{last=performance.now();});
 window.addEventListener('blur',()=>{flightLog.blurred=performance.now();});
-rlRender();refPhotos();init3D();renderAll();renderHero();document.body.dataset.world='earth';setView('hero');logEv('Starter build loaded. Add parts, then launch.','');
+rlRender();init3D();renderAll();renderHero();document.body.dataset.world='earth';setView('hero');logEv('Starter build loaded. Add parts, then launch.','');
 window.__ngFlight={
  get status(){
   const done=simDone();

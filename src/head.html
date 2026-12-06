@@ -239,12 +239,6 @@ input[type=range]{width:100%;accent-color:var(--thrust)}
 #banner:not([hidden]){animation:bnIn .5s var(--ease) both}
 @keyframes bnIn{from{opacity:0;transform:translateX(-50%) translateY(14px) scale(.96)}to{opacity:1;transform:translateX(-50%)}}
 #nogl{inset:0;display:grid;place-items:center;text-align:center;padding:24px;color:var(--muted);pointer-events:auto}
-#ref{position:fixed;right:max(26px,env(safe-area-inset-right,0px));bottom:92px;width:210px;height:128px;border-radius:18px;overflow:hidden;z-index:6;border:1px solid var(--line2);box-shadow:0 18px 44px rgba(0,0,0,.55);background:#000;pointer-events:none}
-#ref img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;animation:pkfade 18s infinite,pkzoom 18s infinite}
-#ref img:only-of-type{opacity:1;animation:pkzoom 18s infinite alternate}#ref img:nth-child(2){animation-delay:6s}#ref img:nth-child(3){animation-delay:12s}
-#ref::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,transparent 40%,rgba(0,0,0,.7))}
-#ref .cap{position:absolute;left:12px;bottom:10px;z-index:2;font:600 10px/1 var(--body);letter-spacing:.16em;text-transform:uppercase;color:#fff}
-body:has(#app.hero) #ref{display:none}
 
 /* ---------- debrief ---------- */
 #deb{position:fixed;inset:0;z-index:20;background:rgba(3,5,10,.84);overflow-y:auto;padding:max(18px,env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) 28px max(16px,env(safe-area-inset-left,0px));backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
@@ -370,13 +364,11 @@ body:has(#app.hero) #ref{display:none}
  .bay-body .sec>h2{font:400 24px/1.15 var(--serif);letter-spacing:0;color:var(--text)}
  #peek{position:fixed;inset:0;z-index:30;overflow:visible}.pk-scrim{display:block}
  body:has(#peek:not([hidden])) #app,body:has(#peek:not([hidden])) #app.hero{display:block}
- #ref{right:max(26px,env(safe-area-inset-right,0px))}
  #hudTR{max-width:none}#hint{display:none}
  #hudTL{top:10px;left:10px} #hudTR{top:10px;right:10px}
  #tele{font-size:11px;padding:8px 10px;gap:3px 10px}
  #log{bottom:70px;max-width:72%;font-size:11px}
  #launch{min-width:0;flex:1;max-width:420px}
- #ref{display:none}
  #speedRow .btn{min-height:36px!important;padding:5px 11px!important}
  #deb .sheet{border-radius:22px} .fix .btn{width:100%}
  .charts{grid-template-columns:1fr}
@@ -386,7 +378,7 @@ body:has(#app.hero) #ref{display:none}
 @media (max-width:900px) and (orientation:landscape){#stage{height:clamp(240px,70vh,420px)}}
 @media (prefers-reduced-motion:reduce){
  /* Preserve rocket, launch and interface feedback; reduce only smooth scrolling. */
- html{scroll-behavior:auto}.pk-ph img:first-child,#ref img:first-child{opacity:1}
+ html{scroll-behavior:auto}.pk-ph img:first-child{opacity:1}
 }
 
 /* ---------- 2026 product polish ---------- */
@@ -474,7 +466,6 @@ button:disabled{filter:saturate(.65)}
 .ws-deb h3{font:400 28px/1.1 var(--serif)}.ws-deb.good h3{color:var(--ok)}.ws-deb.bad h3{color:var(--bad)}.ws-deb p{margin:0;color:#c5cddc;font-size:14px;line-height:1.5}.ws-deb .tip{color:var(--thrust2)}
 .ws-deb dl{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0}.ws-deb dl div{background:var(--surface2);border-radius:10px;padding:10px}.ws-deb dt{font-size:11px;color:var(--muted)}.ws-deb dd{margin:3px 0 0;font:600 17px var(--sans)}
 #ws.flying .ws-tools,#ws.flying #wsL,#ws.flying #wsR{display:none}#ws.flying{grid-template-columns:minmax(0,1fr)}
-body:has(#app.ws) #ref{display:none}
 #app.ws .bay-body,#app.ws #peek,#app.ws .sb-rules{display:none!important}
 #app.ws #hero,#app.ws #hudTL,#app.ws #hudTR,#app.ws #bar,#app.ws #log{display:none!important}
 @media (max-width:1280px){#ws{grid-template-columns:230px minmax(0,1fr) 270px}}
@@ -482,7 +473,6 @@ body:has(#app.ws) #ref{display:none}
  #app.ws #bay{display:none}body:has(#app.ws){overflow:auto}#app.ws #stage{overflow:visible;height:auto}}
 @media (prefers-reduced-motion:reduce){#ws *{transition:none!important}}
 </style>
-<div id="ref" aria-label="Reference launch photographs"><span class="cap">Real launches</span></div>
 <div id="mnav"><button class="logo" data-view="hero" aria-label="Nitro Gravity home"><i></i><span class="wm">Nitro<em>Gravity</em></span></button><nav aria-label="Primary"><button data-view="hero">Mission</button><button data-pk="open">Setup</button><button data-view="build">Build<span class="lg"> &amp; launch</span></button><button data-view="workshop">Workshop</button><button data-val="open">Validation</button><button class="mute" aria-pressed="false">Sound on</button></nav></div>
 <div id="app" class="hero">
  <aside id="bay" aria-label="Sidebar">
