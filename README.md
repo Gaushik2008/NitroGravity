@@ -16,6 +16,14 @@
 
 ---
 
+## 3D rocket model
+
+<div align="center">
+  <img src="docs/assets/nitrogravity-3d-rocket.svg" alt="NitroGravity standalone 3D rocket concept visual" width="760" />
+  <br />
+  <sub>Concept visual for the NitroGravity vehicle workshop · not to scale</sub>
+</div>
+
 ## Mission overview
 
 NitroGravity is a browser-based rocket engineering and space-mission design game. Build a vehicle from components and materials, inspect its design, evaluate launch constraints, run a flight, and review a debrief that explains the simulated outcome.
