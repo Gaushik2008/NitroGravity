@@ -1,8 +1,16 @@
 'use strict';
 const G0=9.81, RE=6371000, TARGET_ALT=100000, DT=0.05;
 const WORLDS={earth:{n:'Earth',g:9.81,R:6371000,rho:1.225,H:8500},moon:{n:'Moon',g:1.62,R:1737400,rho:0,H:1000},mars:{n:'Mars',g:3.71,R:3389500,rho:.02,H:11100}};
-const DEFAULT_BUDGET=10000000;
-const LIM={twr:1.2,budget:DEFAULT_BUDGET,mass:5000};
+/* Competition rules, taken verbatim from README.md and docs/BUILD_PROMPT.md section 2:
+   TWR >= 1.2, cost <= $1,000,000, launch mass <= 5,000 kg, net power > 0, and a 3 g liftoff
+   load that plain aluminium survives. This object is the one authoritative source; the mission
+   budget a player sets can be higher, but the competition ceiling is always COMPETITION.budget. */
+const COMPETITION={twr:1.2,mass:5000,budget:1000000,power:0,structG:3};
+const LIM={twr:COMPETITION.twr,budget:COMPETITION.budget,mass:COMPETITION.mass};
+const DEFAULT_BUDGET=COMPETITION.budget;
+/* Explicit aerodynamic assumption: a constant drag area, in square metres. The vehicle's own
+   shape is not modelled, so every launch uses Cd*A = 1.0 m^2 whatever is on the pad. */
+const DRAG_CDA=1.0;
 const MATS={
  'al-standard':{n:'Aluminium',m:1,c:1,t:1,s:1,h:1,note:'Baseline. No surprises.'},
  'al-lithium':{n:'Aluminium-lithium',m:.88,c:1.25,t:1.10,s:1.1,h:1,note:'Lighter, costs more.'},
@@ -176,7 +184,9 @@ function evalBuild(b){
  cost+=(b.crew-4)*30000;
  const W=WORLDS[b.world||'earth'];const twr=thrust/(mass*W.g);const loadG=thrust/(mass*G0);
  const days=hours*(1+.04*(types-1))/(b.crew*8);
- const limit=3*MATS[b.mat].s;
+ /* Liftoff load factor, quoted in standard g (9.81 m/s^2) the way structural limits are, so it is
+    comparable across worlds even though TWR uses the local gravity of the launch body. */
+ const limit=COMPETITION.structG*MATS[b.mat].s;
  const E=1e-9; const budget=b.budget||DEFAULT_BUDGET;
  const gates={
   twr:{id:'TWR',pass:twr>=LIM.twr-E,value:twr,limit:LIM.twr},
@@ -212,7 +222,7 @@ function stepFlight(f){
  f.thrusting=F>0;
  const m=fmass(f);
  const W=f.W;const rho=W.rho*Math.exp(-f.y/W.H);
- const drag=0.5*rho*f.v*Math.abs(f.v)*1.0;
+ const drag=0.5*rho*f.v*Math.abs(f.v)*DRAG_CDA;
  const g=W.g*Math.pow(W.R/(W.R+f.y),2);
  const a=(F-drag)/m-g;
  f.a=a; f.v+=a*dt; f.y+=f.v*dt; if(f.y<0){f.y=0; if(f.v<0) f.v=0;}
@@ -276,7 +286,7 @@ function gateReport(b){
   explain:'Thrust '+Math.round(d.thrust/1000)+' kN against '+Math.round(d.mass)+' kg at '+W.n.toLowerCase()+' gravity ('+W.g.toFixed(2)+' m/s\u00b2).',
   fix:G.twr.pass?'':(needThrust<=shedMass*W.g?Math.ceil(needThrust/1000)+' kN more thrust clears it, with the mass unchanged.':Math.ceil(shedMass)+' kg less liftoff mass clears it, with the thrust unchanged.')});
  rows.push({id:'budget',name:'Budget',unit:'USD',value:d.cost,limit:G.budget.limit,pass:G.budget.pass,
-  margin:G.budget.limit-d.cost,of:'cost',
+  margin:G.budget.limit-d.cost,of:'cost',rule:LIM.budget,competitive:d.cost<=LIM.budget,
   explain:'Hardware and crew cost '+usd(d.cost)+': parts, the structure material and $30k for every crew member above four.',
   fix:G.budget.pass?'':'Cut '+usd(d.cost-G.budget.limit)+' of parts or crew, or raise the mission budget.'});
  rows.push({id:'mass',name:'Pad mass',unit:'kg',value:d.mass,limit:LIM.mass,pass:G.mass.pass,
@@ -336,4 +346,4 @@ const EXAMPLES={
  B:{name:'B · Clean orbit',counts:{camera:1,'solar-wing':1,'booster-side':1},mat:'al-standard',crew:4},
  C:{name:'C · Heavy hauler',counts:{'booster-heavy':2,radar:1,spectrometer:1,'solar-wing':1,rtg:1},mat:'al-standard',crew:4}
 };
-if(typeof module!=='undefined') module.exports={suitAll,LIM,G0,TARGET_ALT,DT,recommend,DESTS,PURPS,FUELS,PROPS,suitability,blend,setCustom,USES,WORLD_TIP,CONST,DEF_COMP,DEFAULT_BUDGET,WORLDS,improve,neighbors,evalBuild,runHeadless,advise,EXAMPLES,MATS,userMaterial,validateUserMaterial,PARTS,efficiency,failures,newFlight,stepFlight,idealDeltaV,vehicleReport,gateReport};
+if(typeof module!=='undefined') module.exports={suitAll,LIM,G0,TARGET_ALT,DT,recommend,DESTS,PURPS,FUELS,PROPS,suitability,blend,setCustom,USES,WORLD_TIP,CONST,DEF_COMP,DEFAULT_BUDGET,WORLDS,improve,neighbors,evalBuild,runHeadless,advise,EXAMPLES,MATS,userMaterial,validateUserMaterial,PARTS,efficiency,failures,newFlight,stepFlight,idealDeltaV,vehicleReport,gateReport,COMPETITION,DRAG_CDA};

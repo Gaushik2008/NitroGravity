@@ -96,11 +96,24 @@ The application reports calculated values and constraint status from the current
 
 ### Important budget note
 
-The repository currently contains a known configuration/documentation inconsistency: the competition rule is $1,000,000, while the mission-setup default has been reported as $10,000,000. Do not assume the displayed default is the competition limit. Verify the selected mission budget and the active validation path before relying on a budget PASS result. This README intentionally records the discrepancy rather than claiming it has been fixed.
+The competition ceiling is $1,000,000 and lives in one place: `COMPETITION` in `src/sim.js`, from which `LIM` and `DEFAULT_BUDGET` are derived. The $10,000,000 mission-setup default reported here previously was the same discrepancy; it is resolved, and the setup panel now states the ceiling it is measured against.
+
+A mission's own budget can still be raised above the ceiling for free-form work, and the budget gate uses that mission budget. To stop a raised budget laundering an over-cap rocket, every vehicle is also checked against the competition cap: the budget gauge shows `competition cap $1.00M` whenever the mission budget is higher, and the vehicle specification panel carries a separate **Competition cap** row. The workshop names the same ceiling and warns instead of blocking, because its bench templates model real launchers that cost millions and the bench is not a scored mission.
 
 ### Physics scope and limitations
 
-NitroGravity is an educational, simplified simulation—not a certified launch-vehicle design system. Results depend on the model and assumptions implemented in the repository. In particular, drag and local-gravity assumptions have known simplifications that should be considered when interpreting cross-destination results. Do not treat ideal delta-v as a complete mission delta-v budget or the simulation as a substitute for professional aerospace analysis.
+NitroGravity is an educational, simplified simulation—not a certified launch-vehicle design system. Results depend on the model and assumptions implemented in the repository. Do not treat ideal delta-v as a complete mission delta-v budget or the simulation as a substitute for professional aerospace analysis.
+
+The assumptions the simulator actually makes, and states in the UI next to the numbers they affect:
+
+| Assumption | Implemented value |
+|---|---|
+| Drag area | Constant `Cd*A = 1.0 m^2` (`DRAG_CDA` in `src/sim.js`) whatever the vehicle's shape |
+| Atmosphere | Exponential: Earth 1.225 kg/m³ and 8.5 km scale height, Mars 0.020 kg/m³, Moon vacuum |
+| Airless worlds | `rho = 0`, so no drag and no dynamic pressure at all — the old Earth atmosphere is never applied to the Moon |
+| Gravity | Falls with altitude, `g0 * (R/(R+h))^2`, per launch body |
+| Thrust-to-weight | Local gravity of the launch body; liftoff load is quoted in standard g, the way structural limits are |
+| Ideal delta-v | Loss-free velocity gain of the assembled vehicle, integrated from the same thrust and mass-flow model the flight uses |
 
 ## 3D Workshop
 
@@ -263,16 +276,21 @@ Open `index.html` in a browser. The committed `index.html` is generated output; 
 Run the relevant test scripts from the repository root:
 
 ```bash
-node tests/engineering.js
-node tests/sim-golden.js
-node tests/agent-core.js
-node tests/agent-flow.js
-node tests/proxy-http.js
-node tests/user-material.js
-node tests/workshop.js
+node tests/engineering.js     # physics, constraints, competition ceiling (59 checks)
+node tests/workshop.js        # workshop model, stability and mesh (70 checks)
+node tests/rocketimg.js       # reads a rocket drawing back into a design
+node tests/agent-core.js      # agent tools and kernel, no network
+node tests/agent-flow.js      # stage machine, launch gating, flight verification
+node tests/proxy-http.js      # both proxies against a mocked upstream
+node tests/user-material.js   # user-defined material validation and mapping
+node tests/sim-golden.js      # prints the three reference builds
+node tests/ui-e2e.js          # the real page in jsdom
+node tests/flight-lifecycle.js # flight lifecycle, debrief and agent panel in jsdom
 ```
 
-Some tests may require optional development dependencies or environment flags. For example, `tests/ui-e2e.js` requires `jsdom`; `SKIP_SLOW=1` skips the two real abort waits in the proxy test. Read each test's setup before interpreting a skip as a pass.
+Both jsdom suites need `jsdom` (`npm i jsdom`) and a `node build.js` first. `SKIP_SLOW=1` skips the two real abort waits in the proxy test; `LIVE=1` also probes both providers with invalid credentials. Read each test's setup before interpreting a skip as a pass.
+
+If the jsdom suites fail with clicks that never reach any listener, check which jsdom is installed: the Debian-packaged jsdom 19 delivers an event to only the first listener on a target, which is reproducible with two plain `addEventListener('click')` calls and no application code. Installing the upstream package into `node_modules` fixes it; `jsdom` is therefore a local development install, not a committed dependency.
 
 ### Last recorded verification
 
@@ -287,11 +305,13 @@ The following results were recorded during the engineering update associated wit
 | Proxy HTTP | **41 checks passed** with `SKIP_SLOW=1`, mocked upstream |
 | User materials | **Passed** |
 | Build | **Passed** — generated `index.html` |
-| Flight lifecycle | **7 passed / 2 pre-existing failures** |
-| UI E2E | A jsdom assertion remained unresolved |
+| Flight lifecycle | **9 passed / 0 failed** |
+| UI E2E | **Passed** |
 | Local Chromium | Panel rendered; offline ORBIT agent run completed with 2,969 frames and a report |
 
-The two flight-lifecycle failures were reproduced on the previously tested code and attributed to the test harness's synthetic click behaviour. They were not removed or weakened. The deployed preview was behind Vercel Deployment Protection, so the deployed page itself was not independently inspected in that verification; browser rendering was checked against the matching local build.
+The earlier flight-lifecycle and ui-e2e failures were neither application defects nor weak assertions. The jsdom installed on the development machine invokes only the first listener per target, which could be reproduced with two plain listeners and no page code, so no click in the page could ever be handled. Running the suites against the upstream jsdom package fixed ui-e2e outright; the last flight-lifecycle failure was a stale exact-equality check that ignored the research-provenance note the kernel deliberately appends, and it now asserts both the model's answer and the cited sources.
+
+The deployed preview is behind Vercel Deployment Protection, so the deployed page itself was not independently inspected; browser rendering was checked against the matching local build.
 
 ## Deploy to Vercel
 

@@ -83,6 +83,9 @@
     list.appendChild(item);
   });
   panel.appendChild(list);
+  // The proxy runs link discovery only: it never scrapes these pages. Say so, so a title and a
+  // snippet are never read as an extracted, reviewed document.
+  panel.appendChild(el('div', 'ag-evidence-meta', 'Link discovery only: titles, snippets and URLs from the search provider. Page text is not extracted or summarised here.'));
   li.appendChild(panel);
  }
  function render(tools,e){

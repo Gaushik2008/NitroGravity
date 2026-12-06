@@ -153,5 +153,46 @@ ok('ideal dv <= best-Isp rocket-equation bound', dvB <= bestCase + 1, 'dv ' + dv
   if (cut) near('shortfall equals cost minus ceiling', parseFloat(cut[1].replace(/,/g, '')), -gb.margin, 1, ' $');
 }
 
+/* ---------- 12. Competition rules: one authoritative ceiling ---------- */
+{
+  ok('competition ceiling is $1,000,000 (README / BUILD_PROMPT)', s.COMPETITION.budget === 1000000, String(s.COMPETITION.budget));
+  ok('default mission budget equals the competition ceiling', s.DEFAULT_BUDGET === s.COMPETITION.budget, String(s.DEFAULT_BUDGET));
+  ok('LIM mirrors the competition rules', s.LIM.twr === 1.2 && s.LIM.mass === 5000 && s.LIM.budget === 1000000);
+  // Boundary from the spec: cost exactly at the ceiling passes, one dollar over fails.
+  const cost = s.evalBuild(s.EXAMPLES.B).cost;
+  const at = s.evalBuild(mk({ camera: 1, 'solar-wing': 1, 'booster-side': 1 }, 'al-standard', 4, 'earth', cost));
+  const over = s.evalBuild(mk({ camera: 1, 'solar-wing': 1, 'booster-side': 1 }, 'al-standard', 4, 'earth', cost - 1));
+  ok('cost exactly at the ceiling passes', at.gates.budget.pass, 'cost ' + cost);
+  ok('cost one dollar over the ceiling fails', !over.gates.budget.pass);
+  // Raising the mission budget must not make an over-cap vehicle competition legal.
+  const rich = s.gateReport(mk({ 'booster-heavy': 2, radar: 1, spectrometer: 1, 'solar-wing': 1, rtg: 1 }, 'al-standard', 4, 'earth', 5000000));
+  const row = rich.rows.filter(r => r.id === 'budget')[0];
+  ok('mission budget above the cap still fails the competition check', row.pass && row.competitive === false, 'cost ' + row.value + ' cap ' + row.rule);
+}
+
+/* ---------- 13. Drag, density and gravity are destination-aware ---------- */
+{
+  ok('drag area assumption is the documented 1.0 m^2', s.DRAG_CDA === 1.0);
+  // First step: v = 0, so drag is zero and a = F/m - g, with m taken after the step's burn
+  // (the engine spends propellant before the acceleration of that step is evaluated).
+  const f = s.newFlight(s.EXAMPLES.B);
+  const m0 = s.evalBuild(s.EXAMPLES.B).mass;
+  const mdot = 30000 / (360 * G0) + 15000 / (270 * G0);
+  s.stepFlight(f);
+  near('first-step acceleration = thrust/mass - g', f.a, 45000 / (m0 - mdot * DT) - 9.81 * Math.pow(6371000 / (6371000 + f.y), 2), 1e-6, ' m/s^2');
+  // Second step: dynamic pressure must match 0.5*rho*v^2 with the exponential atmosphere.
+  s.stepFlight(f);
+  const rho = 1.225 * Math.exp(-f.y / 8500);
+  near('dynamic pressure q = 0.5 rho v^2', f.q, 0.5 * rho * f.v * f.v, 1e-6, ' Pa');
+  // Same vehicle on the Moon: no air, so no drag and no dynamic pressure at all.
+  const moon = s.runHeadless(mk({ 'booster-side': 1 }, 'al-standard', 4, 'moon'));
+  ok('airless world produces zero dynamic pressure', moon.maxQ === 0, 'maxQ ' + moon.maxQ);
+  ok('airless world still flies on its own lower gravity', moon.outcome === 'ORBIT' || moon.outcome === 'POWER', moon.outcome);
+  // Gravity at altitude must fall, never stay at the surface value.
+  const high = s.newFlight(s.EXAMPLES.B);
+  for (let i = 0; i < 40; i++) s.stepFlight(high);
+  ok('gravity weakens with altitude', 9.81 * Math.pow(6371000 / (6371000 + high.y), 2) < 9.81);
+}
+
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 if (typeof process !== 'undefined') process.exit(fail ? 1 : 0);

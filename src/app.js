@@ -294,7 +294,7 @@ function renderGauges(){
  const sub=(id,extra)=>{const r=row(id);return extra+' · margin '+marginText(r.margin,r.unit)+(r.pass?'':' · '+r.fix);};
  const rows=[
   gate('twr',G.twr.pass&&G.struct.pass,'Thrust / weight',d.twr.toFixed(2),sub('twr','min 1.20 · load '+d.loadG.toFixed(1)+' g of '+d.limit.toFixed(1)),d.twr/3,1.2/3,G.twr.pass?(G.struct.pass?'OK':'TOO HIGH'):'TOO LOW'),
-  gate('bud',G.budget.pass,'Budget',money(d.cost),sub('budget','ceiling '+money(G.budget.limit)),d.cost/(G.budget.limit*1.2),1/1.2,G.budget.pass?'OK':'OVER'),
+  gate('bud',G.budget.pass,'Budget',money(d.cost),sub('budget','ceiling '+money(G.budget.limit)+(build.budget>LIM.budget?' \u00b7 competition cap '+money(LIM.budget):'')),d.cost/(G.budget.limit*1.2),1/1.2,G.budget.pass?'OK':'OVER'),
   gate('mass',G.mass.pass,'Mass',Math.round(d.mass).toLocaleString('en-US')+' kg',sub('mass','limit 5,000 kg'),d.mass/6000,5000/6000,G.mass.pass?'OK':'OVER'),
   gate('pow',G.power.pass,'Net power',(d.power>=0?'+':'')+d.power.toFixed(1)+' kW',sub('power','gen '+gen.toFixed(1)+' · draw '+draw.toFixed(1)),gen>0?draw/gen:1,null,G.power.pass?'SURPLUS':'DEFICIT'),
   gate('days',null,'Build time',d.days.toFixed(1)+' days','crew '+build.crew+' · '+Math.round(d.hours)+' work hours',d.days/60,null,'INFO'),
@@ -322,8 +322,10 @@ function renderVehicleSpecs(){
   +'</div></div>'
   +'<div class="spec-group"><h4>Requirement check</h4><div class="spec-grid">'
   +R.rows.map(g=>it(g.name,(g.pass?'PASS \u00b7 ':'FAIL \u00b7 ')+val(g))).join('')
+  +it('Competition cap',(R.rows.filter(r=>r.id==='budget')[0].competitive?'PASS \u00b7 ':'FAIL \u00b7 ')+money(LIM.budget))
   +'</div></div>'
-  +'<p class="fine">Ideal delta-v is the loss-free velocity gain of this vehicle: the same thrust and mass-flow model the flight uses, with gravity and drag removed. The apogee above includes both losses, so it is always lower.</p>';
+  +'<p class="fine">Ideal delta-v is the loss-free velocity gain of this vehicle: the same thrust and mass-flow model the flight uses, with gravity and drag removed. The apogee above includes both losses, so it is always lower.</p>'
+  +'<p class="fine">Model: constant drag area Cd\u00b7A = '+DRAG_CDA.toFixed(1)+' m\u00b2 whatever the shape, exponential atmosphere (Earth 1.225 kg/m\u00b3, scale height 8.5 km; Mars 0.020 kg/m\u00b3; Moon vacuum), gravity falling with altitude, liftoff load quoted in standard g. Simplified ascent for learning, not a flight-dynamics tool.</p>';
 }
 const TABS=[['propulsion','Propulsion'],['power','Power'],['payload','Payload'],['structure','Structure'],['crew','Crew']];
 function renderTabs(){$('#tabs').innerHTML=TABS.map(t=>'<button role="tab" id="tab-'+t[0]+'" aria-selected="'+(tab===t[0])+'" data-tab="'+t[0]+'">'+t[1]+'</button>').join('');}
@@ -563,7 +565,7 @@ function renderPeek(keep){if($('#peek').hidden)return;renderTop();const top=$('#
  else if(pkStep===1){
   const pk=PURPS[parsePurp(mission.purp)];const d=evalBuild(build);
   h+='<div class="fld"><label for="f-pl">Payload mass (kg)</label><input id="f-pl" data-f="payload" type="text" inputmode="decimal" value="'+mission.payload+'" placeholder="'+(pk?pk.pl:'500')+' suggested" autocomplete="off"><small>Satellite or capsule mass the rocket must deliver. Leave blank to use the suggestion.</small></div>'
-   +'<div class="fld"><label for="f-bud">Total budget (US dollars)</label><input id="f-bud" data-f="budget" type="text" inputmode="numeric" value="'+Math.round(build.budget)+'" autocomplete="off"><small>Default is $10,000,000. Currently <b>'+money(build.budget)+'</b>.</small></div>'
+   +'<div class="fld"><label for="f-bud">Total budget (US dollars)</label><input id="f-bud" data-f="budget" type="text" inputmode="numeric" value="'+Math.round(build.budget)+'" autocomplete="off"><small>Competition ceiling is '+money(LIM.budget)+'. Currently <b>'+money(build.budget)+'</b>.</small></div>'
    +'<div class="fld"><label for="f-crew">Assembly crew (people)</label><input id="f-crew" data-f="crew" type="text" inputmode="numeric" value="'+build.crew+'" autocomplete="off"><small>4 to 10. More people build faster. Each person above 4 costs $30,000.</small></div>'
    +'<div class="use"><b>Starter build right now</b><p>'+money(d.cost)+', '+fmt(d.mass)+' kg, '+d.days.toFixed(0)+' days. This updates as you type.</p></div>';}
  else if(pkStep===2){

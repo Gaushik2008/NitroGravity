@@ -4,7 +4,7 @@
    Mass comes from shell area x wall x density, propellant from tank volume, thrust from F = Cf x Pc x At,
    stability from the Barrowman centre of pressure against the centre of gravity. */
 const WS=(function(){
- const S=(typeof module!=='undefined'&&module.exports)?require('./sim.js'):{G0:G0,DT:DT,TARGET_ALT:TARGET_ALT,WORLDS:WORLDS,MATS:MATS,PROPS:PROPS,FUELS:FUELS,LIM:LIM,DEFAULT_BUDGET:DEFAULT_BUDGET};
+ const S=(typeof module!=='undefined'&&module.exports)?require('./sim.js'):{G0:G0,DT:DT,TARGET_ALT:TARGET_ALT,WORLDS:WORLDS,MATS:MATS,PROPS:PROPS,FUELS:FUELS,LIM:LIM,DEFAULT_BUDGET:DEFAULT_BUDGET,COMPETITION:COMPETITION};
  const G=S.G0,PI=Math.PI,E_GPA={'al-standard':72,'al-lithium':76,steel:200,titanium:110,cfrp:130,printed:70,reclaimed:68,custom:72};
  const KINDS={
   nose:{name:'Nose cone',stack:true,def:{r:.5,L:1.6,t:2,shape:'ogive',stage:0},color:'#d9e1ee'},
@@ -163,7 +163,12 @@ const WS=(function(){
   struct.forEach(q=>{const nm=q.p.name||'Tank';add(q.margin>=1.25?'ok':q.margin>=1?'warn':'bad','struct'+q.p.id,q.margin>=1.25?nm+' holds its load (safety factor '+q.margin.toFixed(1)+').':q.margin>=1?nm+' is close to buckling (safety factor '+q.margin.toFixed(2)+'). Thicken the wall.':nm+' will buckle: stress '+q.sigma.toFixed(0)+' MPa against an allowable '+q.allow.toFixed(0)+' MPa. Thicken the wall or widen it.');
    if(q.slender>10)add(q.slender>14?'bad':'warn','slend'+q.p.id,nm+' is '+q.slender.toFixed(0)+' diameters long. '+(q.slender>14?'Too slender, it will bend.':'Slender, watch bending.'));});
   if(wet>S.LIM.mass)add('bad','mass','Launch mass '+Math.round(wet)+' kg is over the '+S.LIM.mass+' kg limit.');else if(wet>0)add('ok','mass','Launch mass '+Math.round(wet)+' kg, limit '+S.LIM.mass+' kg.');
-  const bud=S.DEFAULT_BUDGET;if(cost>bud)add('bad','cost','Cost $'+(cost/1e6).toFixed(2)+'M is over the $'+(bud/1e6).toFixed(0)+'M budget.');else if(cost>0)add('ok','cost','Cost $'+(cost/1e6).toFixed(2)+'M of $'+(bud/1e6).toFixed(0)+'M.');
+  // The competition ceiling, not the default mission budget: the workshop has no mission budget of its own.
+  const bud=S.COMPETITION.budget||S.DEFAULT_BUDGET;
+  /* The bench is a modelling sandbox, not a scored mission, so an overrun is a warning: the
+     templates model real launchers and cost millions. The competition ceiling is still named,
+     so the number is never quietly measured against a ceiling the game no longer uses. */
+  if(cost>bud)add('warn','cost','Cost $'+(cost/1e6).toFixed(2)+'M is over the $'+(bud/1e6).toFixed(0)+'M competition ceiling. The bench still flies it; the mission pad is where the rules are scored.');else if(cost>0)add('ok','cost','Cost $'+(cost/1e6).toFixed(2)+'M of the $'+(bud/1e6).toFixed(0)+'M competition ceiling.');
   parts.forEach(q=>{if((q.booster||q.fin)&&q.p.n===1)add('warn','asym'+q.p.id,(q.p.name||KINDS[q.p.kind].name)+' is a single part on one side. The rocket will pull off-axis; use two or more.');});
   if(dvT>0)add(dvT>=3000?'ok':'info','dv','Ideal delta-v '+Math.round(dvT)+' m/s across '+burning.length+' stage'+(burning.length>1?'s':'')+'.');
   const bad=checks.some(c=>c.k==='bad');

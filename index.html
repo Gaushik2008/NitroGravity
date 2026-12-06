@@ -564,6 +564,7 @@ body:has(#app.bay-closed) .ag-pan{left:var(--sbrail)}
   <div id="ws" hidden role="region" aria-label="Rocket workshop">
    <aside id="wsL" aria-label="Parts">
     <input id="wsName" type="text" maxlength="40" aria-label="Rocket name" value="My rocket">
+    <p class="ws-note">Workshop rockets are modelled from raw geometry, with their own mass, thrust and stability model, and they fly here on the bench. The mission pad in Build flies the catalogue parts, so the two are separate vehicles.</p>
     <div class="ws-line"><select id="wsTpl" aria-label="Template"></select><button id="wsTplGo">Load</button></div>
     <h4>Parts, top to bottom</h4><ul id="wsList"></ul>
     <div class="ws-line"><select id="wsAddKind" aria-label="Part type"></select><button id="wsAdd" class="pri">Add</button></div>
@@ -616,8 +617,16 @@ body:has(#app.bay-closed) .ag-pan{left:var(--sbrail)}
 'use strict';
 const G0=9.81, RE=6371000, TARGET_ALT=100000, DT=0.05;
 const WORLDS={earth:{n:'Earth',g:9.81,R:6371000,rho:1.225,H:8500},moon:{n:'Moon',g:1.62,R:1737400,rho:0,H:1000},mars:{n:'Mars',g:3.71,R:3389500,rho:.02,H:11100}};
-const DEFAULT_BUDGET=10000000;
-const LIM={twr:1.2,budget:DEFAULT_BUDGET,mass:5000};
+/* Competition rules, taken verbatim from README.md and docs/BUILD_PROMPT.md section 2:
+   TWR >= 1.2, cost <= $1,000,000, launch mass <= 5,000 kg, net power > 0, and a 3 g liftoff
+   load that plain aluminium survives. This object is the one authoritative source; the mission
+   budget a player sets can be higher, but the competition ceiling is always COMPETITION.budget. */
+const COMPETITION={twr:1.2,mass:5000,budget:1000000,power:0,structG:3};
+const LIM={twr:COMPETITION.twr,budget:COMPETITION.budget,mass:COMPETITION.mass};
+const DEFAULT_BUDGET=COMPETITION.budget;
+/* Explicit aerodynamic assumption: a constant drag area, in square metres. The vehicle's own
+   shape is not modelled, so every launch uses Cd*A = 1.0 m^2 whatever is on the pad. */
+const DRAG_CDA=1.0;
 const MATS={
  'al-standard':{n:'Aluminium',m:1,c:1,t:1,s:1,h:1,note:'Baseline. No surprises.'},
  'al-lithium':{n:'Aluminium-lithium',m:.88,c:1.25,t:1.10,s:1.1,h:1,note:'Lighter, costs more.'},
@@ -791,7 +800,9 @@ function evalBuild(b){
  cost+=(b.crew-4)*30000;
  const W=WORLDS[b.world||'earth'];const twr=thrust/(mass*W.g);const loadG=thrust/(mass*G0);
  const days=hours*(1+.04*(types-1))/(b.crew*8);
- const limit=3*MATS[b.mat].s;
+ /* Liftoff load factor, quoted in standard g (9.81 m/s^2) the way structural limits are, so it is
+    comparable across worlds even though TWR uses the local gravity of the launch body. */
+ const limit=COMPETITION.structG*MATS[b.mat].s;
  const E=1e-9; const budget=b.budget||DEFAULT_BUDGET;
  const gates={
   twr:{id:'TWR',pass:twr>=LIM.twr-E,value:twr,limit:LIM.twr},
@@ -827,7 +838,7 @@ function stepFlight(f){
  f.thrusting=F>0;
  const m=fmass(f);
  const W=f.W;const rho=W.rho*Math.exp(-f.y/W.H);
- const drag=0.5*rho*f.v*Math.abs(f.v)*1.0;
+ const drag=0.5*rho*f.v*Math.abs(f.v)*DRAG_CDA;
  const g=W.g*Math.pow(W.R/(W.R+f.y),2);
  const a=(F-drag)/m-g;
  f.a=a; f.v+=a*dt; f.y+=f.v*dt; if(f.y<0){f.y=0; if(f.v<0) f.v=0;}
@@ -891,7 +902,7 @@ function gateReport(b){
   explain:'Thrust '+Math.round(d.thrust/1000)+' kN against '+Math.round(d.mass)+' kg at '+W.n.toLowerCase()+' gravity ('+W.g.toFixed(2)+' m/s\u00b2).',
   fix:G.twr.pass?'':(needThrust<=shedMass*W.g?Math.ceil(needThrust/1000)+' kN more thrust clears it, with the mass unchanged.':Math.ceil(shedMass)+' kg less liftoff mass clears it, with the thrust unchanged.')});
  rows.push({id:'budget',name:'Budget',unit:'USD',value:d.cost,limit:G.budget.limit,pass:G.budget.pass,
-  margin:G.budget.limit-d.cost,of:'cost',
+  margin:G.budget.limit-d.cost,of:'cost',rule:LIM.budget,competitive:d.cost<=LIM.budget,
   explain:'Hardware and crew cost '+usd(d.cost)+': parts, the structure material and $30k for every crew member above four.',
   fix:G.budget.pass?'':'Cut '+usd(d.cost-G.budget.limit)+' of parts or crew, or raise the mission budget.'});
  rows.push({id:'mass',name:'Pad mass',unit:'kg',value:d.mass,limit:LIM.mass,pass:G.mass.pass,
@@ -951,7 +962,7 @@ const EXAMPLES={
  B:{name:'B · Clean orbit',counts:{camera:1,'solar-wing':1,'booster-side':1},mat:'al-standard',crew:4},
  C:{name:'C · Heavy hauler',counts:{'booster-heavy':2,radar:1,spectrometer:1,'solar-wing':1,rtg:1},mat:'al-standard',crew:4}
 };
-if(typeof module!=='undefined') module.exports={suitAll,LIM,G0,TARGET_ALT,DT,recommend,DESTS,PURPS,FUELS,PROPS,suitability,blend,setCustom,USES,WORLD_TIP,CONST,DEF_COMP,DEFAULT_BUDGET,WORLDS,improve,neighbors,evalBuild,runHeadless,advise,EXAMPLES,MATS,userMaterial,validateUserMaterial,PARTS,efficiency,failures,newFlight,stepFlight,idealDeltaV,vehicleReport,gateReport};
+if(typeof module!=='undefined') module.exports={suitAll,LIM,G0,TARGET_ALT,DT,recommend,DESTS,PURPS,FUELS,PROPS,suitability,blend,setCustom,USES,WORLD_TIP,CONST,DEF_COMP,DEFAULT_BUDGET,WORLDS,improve,neighbors,evalBuild,runHeadless,advise,EXAMPLES,MATS,userMaterial,validateUserMaterial,PARTS,efficiency,failures,newFlight,stepFlight,idealDeltaV,vehicleReport,gateReport,COMPETITION,DRAG_CDA};
 
 </script>
 <script>
@@ -961,7 +972,7 @@ if(typeof module!=='undefined') module.exports={suitAll,LIM,G0,TARGET_ALT,DT,rec
    Mass comes from shell area x wall x density, propellant from tank volume, thrust from F = Cf x Pc x At,
    stability from the Barrowman centre of pressure against the centre of gravity. */
 const WS=(function(){
- const S=(typeof module!=='undefined'&&module.exports)?require('./sim.js'):{G0:G0,DT:DT,TARGET_ALT:TARGET_ALT,WORLDS:WORLDS,MATS:MATS,PROPS:PROPS,FUELS:FUELS,LIM:LIM,DEFAULT_BUDGET:DEFAULT_BUDGET};
+ const S=(typeof module!=='undefined'&&module.exports)?require('./sim.js'):{G0:G0,DT:DT,TARGET_ALT:TARGET_ALT,WORLDS:WORLDS,MATS:MATS,PROPS:PROPS,FUELS:FUELS,LIM:LIM,DEFAULT_BUDGET:DEFAULT_BUDGET,COMPETITION:COMPETITION};
  const G=S.G0,PI=Math.PI,E_GPA={'al-standard':72,'al-lithium':76,steel:200,titanium:110,cfrp:130,printed:70,reclaimed:68,custom:72};
  const KINDS={
   nose:{name:'Nose cone',stack:true,def:{r:.5,L:1.6,t:2,shape:'ogive',stage:0},color:'#d9e1ee'},
@@ -1120,7 +1131,12 @@ const WS=(function(){
   struct.forEach(q=>{const nm=q.p.name||'Tank';add(q.margin>=1.25?'ok':q.margin>=1?'warn':'bad','struct'+q.p.id,q.margin>=1.25?nm+' holds its load (safety factor '+q.margin.toFixed(1)+').':q.margin>=1?nm+' is close to buckling (safety factor '+q.margin.toFixed(2)+'). Thicken the wall.':nm+' will buckle: stress '+q.sigma.toFixed(0)+' MPa against an allowable '+q.allow.toFixed(0)+' MPa. Thicken the wall or widen it.');
    if(q.slender>10)add(q.slender>14?'bad':'warn','slend'+q.p.id,nm+' is '+q.slender.toFixed(0)+' diameters long. '+(q.slender>14?'Too slender, it will bend.':'Slender, watch bending.'));});
   if(wet>S.LIM.mass)add('bad','mass','Launch mass '+Math.round(wet)+' kg is over the '+S.LIM.mass+' kg limit.');else if(wet>0)add('ok','mass','Launch mass '+Math.round(wet)+' kg, limit '+S.LIM.mass+' kg.');
-  const bud=S.DEFAULT_BUDGET;if(cost>bud)add('bad','cost','Cost $'+(cost/1e6).toFixed(2)+'M is over the $'+(bud/1e6).toFixed(0)+'M budget.');else if(cost>0)add('ok','cost','Cost $'+(cost/1e6).toFixed(2)+'M of $'+(bud/1e6).toFixed(0)+'M.');
+  // The competition ceiling, not the default mission budget: the workshop has no mission budget of its own.
+  const bud=S.COMPETITION.budget||S.DEFAULT_BUDGET;
+  /* The bench is a modelling sandbox, not a scored mission, so an overrun is a warning: the
+     templates model real launchers and cost millions. The competition ceiling is still named,
+     so the number is never quietly measured against a ceiling the game no longer uses. */
+  if(cost>bud)add('warn','cost','Cost $'+(cost/1e6).toFixed(2)+'M is over the $'+(bud/1e6).toFixed(0)+'M competition ceiling. The bench still flies it; the mission pad is where the rules are scored.');else if(cost>0)add('ok','cost','Cost $'+(cost/1e6).toFixed(2)+'M of the $'+(bud/1e6).toFixed(0)+'M competition ceiling.');
   parts.forEach(q=>{if((q.booster||q.fin)&&q.p.n===1)add('warn','asym'+q.p.id,(q.p.name||KINDS[q.p.kind].name)+' is a single part on one side. The rocket will pull off-axis; use two or more.');});
   if(dvT>0)add(dvT>=3000?'ok':'info','dv','Ideal delta-v '+Math.round(dvT)+' m/s across '+burning.length+' stage'+(burning.length>1?'s':'')+'.');
   const bad=checks.some(c=>c.k==='bad');
@@ -2338,7 +2354,7 @@ function renderGauges(){
  const sub=(id,extra)=>{const r=row(id);return extra+' · margin '+marginText(r.margin,r.unit)+(r.pass?'':' · '+r.fix);};
  const rows=[
   gate('twr',G.twr.pass&&G.struct.pass,'Thrust / weight',d.twr.toFixed(2),sub('twr','min 1.20 · load '+d.loadG.toFixed(1)+' g of '+d.limit.toFixed(1)),d.twr/3,1.2/3,G.twr.pass?(G.struct.pass?'OK':'TOO HIGH'):'TOO LOW'),
-  gate('bud',G.budget.pass,'Budget',money(d.cost),sub('budget','ceiling '+money(G.budget.limit)),d.cost/(G.budget.limit*1.2),1/1.2,G.budget.pass?'OK':'OVER'),
+  gate('bud',G.budget.pass,'Budget',money(d.cost),sub('budget','ceiling '+money(G.budget.limit)+(build.budget>LIM.budget?' \u00b7 competition cap '+money(LIM.budget):'')),d.cost/(G.budget.limit*1.2),1/1.2,G.budget.pass?'OK':'OVER'),
   gate('mass',G.mass.pass,'Mass',Math.round(d.mass).toLocaleString('en-US')+' kg',sub('mass','limit 5,000 kg'),d.mass/6000,5000/6000,G.mass.pass?'OK':'OVER'),
   gate('pow',G.power.pass,'Net power',(d.power>=0?'+':'')+d.power.toFixed(1)+' kW',sub('power','gen '+gen.toFixed(1)+' · draw '+draw.toFixed(1)),gen>0?draw/gen:1,null,G.power.pass?'SURPLUS':'DEFICIT'),
   gate('days',null,'Build time',d.days.toFixed(1)+' days','crew '+build.crew+' · '+Math.round(d.hours)+' work hours',d.days/60,null,'INFO'),
@@ -2366,8 +2382,10 @@ function renderVehicleSpecs(){
   +'</div></div>'
   +'<div class="spec-group"><h4>Requirement check</h4><div class="spec-grid">'
   +R.rows.map(g=>it(g.name,(g.pass?'PASS \u00b7 ':'FAIL \u00b7 ')+val(g))).join('')
+  +it('Competition cap',(R.rows.filter(r=>r.id==='budget')[0].competitive?'PASS \u00b7 ':'FAIL \u00b7 ')+money(LIM.budget))
   +'</div></div>'
-  +'<p class="fine">Ideal delta-v is the loss-free velocity gain of this vehicle: the same thrust and mass-flow model the flight uses, with gravity and drag removed. The apogee above includes both losses, so it is always lower.</p>';
+  +'<p class="fine">Ideal delta-v is the loss-free velocity gain of this vehicle: the same thrust and mass-flow model the flight uses, with gravity and drag removed. The apogee above includes both losses, so it is always lower.</p>'
+  +'<p class="fine">Model: constant drag area Cd\u00b7A = '+DRAG_CDA.toFixed(1)+' m\u00b2 whatever the shape, exponential atmosphere (Earth 1.225 kg/m\u00b3, scale height 8.5 km; Mars 0.020 kg/m\u00b3; Moon vacuum), gravity falling with altitude, liftoff load quoted in standard g. Simplified ascent for learning, not a flight-dynamics tool.</p>';
 }
 const TABS=[['propulsion','Propulsion'],['power','Power'],['payload','Payload'],['structure','Structure'],['crew','Crew']];
 function renderTabs(){$('#tabs').innerHTML=TABS.map(t=>'<button role="tab" id="tab-'+t[0]+'" aria-selected="'+(tab===t[0])+'" data-tab="'+t[0]+'">'+t[1]+'</button>').join('');}
@@ -2607,7 +2625,7 @@ function renderPeek(keep){if($('#peek').hidden)return;renderTop();const top=$('#
  else if(pkStep===1){
   const pk=PURPS[parsePurp(mission.purp)];const d=evalBuild(build);
   h+='<div class="fld"><label for="f-pl">Payload mass (kg)</label><input id="f-pl" data-f="payload" type="text" inputmode="decimal" value="'+mission.payload+'" placeholder="'+(pk?pk.pl:'500')+' suggested" autocomplete="off"><small>Satellite or capsule mass the rocket must deliver. Leave blank to use the suggestion.</small></div>'
-   +'<div class="fld"><label for="f-bud">Total budget (US dollars)</label><input id="f-bud" data-f="budget" type="text" inputmode="numeric" value="'+Math.round(build.budget)+'" autocomplete="off"><small>Default is $10,000,000. Currently <b>'+money(build.budget)+'</b>.</small></div>'
+   +'<div class="fld"><label for="f-bud">Total budget (US dollars)</label><input id="f-bud" data-f="budget" type="text" inputmode="numeric" value="'+Math.round(build.budget)+'" autocomplete="off"><small>Competition ceiling is '+money(LIM.budget)+'. Currently <b>'+money(build.budget)+'</b>.</small></div>'
    +'<div class="fld"><label for="f-crew">Assembly crew (people)</label><input id="f-crew" data-f="crew" type="text" inputmode="numeric" value="'+build.crew+'" autocomplete="off"><small>4 to 10. More people build faster. Each person above 4 costs $30,000.</small></div>'
    +'<div class="use"><b>Starter build right now</b><p>'+money(d.cost)+', '+fmt(d.mass)+' kg, '+d.days.toFixed(0)+' days. This updates as you type.</p></div>';}
  else if(pkStep===2){
@@ -2870,6 +2888,9 @@ window.__ngBridge=(function(){
     list.appendChild(item);
   });
   panel.appendChild(list);
+  // The proxy runs link discovery only: it never scrapes these pages. Say so, so a title and a
+  // snippet are never read as an extracted, reviewed document.
+  panel.appendChild(el('div', 'ag-evidence-meta', 'Link discovery only: titles, snippets and URLs from the search provider. Page text is not extracted or summarised here.'));
   li.appendChild(panel);
  }
  function render(tools,e){
