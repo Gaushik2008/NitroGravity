@@ -448,6 +448,7 @@ button:disabled{filter:saturate(.65)}
 .ws-deb dl{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0}.ws-deb dl div{background:var(--surface2);border-radius:10px;padding:10px}.ws-deb dt{font-size:11px;color:var(--muted)}.ws-deb dd{margin:3px 0 0;font:600 17px var(--sans)}
 #ws.flying .ws-tools,#ws.flying #wsL,#ws.flying #wsR{display:none}#ws.flying{grid-template-columns:minmax(0,1fr)}
 body:has(#app.ws) #ref{display:none}
+#app.ws .bay-body,#app.ws #peek,#app.ws .sb-rules{display:none!important}
 #app.ws #hero,#app.ws #hudTL,#app.ws #hudTR,#app.ws #bar,#app.ws #log{display:none!important}
 @media (max-width:1280px){#ws{grid-template-columns:230px minmax(0,1fr) 270px}}
 @media (max-width:900px){#ws{position:relative;inset:auto;display:flex;flex-direction:column;padding-top:0;min-height:calc(100dvh - 56px)}#wsMain{order:0;height:62dvh;flex:none}#wsL{order:1;border:0;border-top:1px solid var(--line)}#wsR{order:2;border:0;border-top:1px solid var(--line)}#ws.flying #wsMain{height:80dvh}
