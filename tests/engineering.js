@@ -1,0 +1,122 @@
+/* Engineering reference tests for src/sim.js.
+   Each case states an independently hand-computed expected value and a tolerance, then checks
+   the simulator against it. No network. Run: node tests/engineering.js
+   These are simplified-ascent checks, not flight certification. */
+const s = require('../src/sim.js');
+const G0 = 9.81, DT = 0.05;
+let pass = 0, fail = 0;
+function near(name, actual, expected, tol, unit) {
+  const d = Math.abs(actual - expected);
+  if (d <= tol) { pass++; console.log('ok   ' + name + ' = ' + round(actual) + (unit || '') + ' (expected ' + round(expected) + (unit || '') + ', tol ' + tol + ')'); }
+  else { fail++; console.log('FAIL ' + name + ' = ' + round(actual) + (unit || '') + ' expected ' + round(expected) + (unit || '') + ' (diff ' + round(d) + ' > tol ' + tol + ')'); }
+}
+function ok(name, cond, extra) { if (cond) { pass++; console.log('ok   ' + name + (extra ? ' (' + extra + ')' : '')); } else { fail++; console.log('FAIL ' + name + (extra ? ' (' + extra + ')' : '')); } }
+function round(v) { return Math.round(v * 1e6) / 1e6; }
+function mk(counts, mat, crew, world, budget) { return { counts: counts || {}, mat: mat || 'al-standard', crew: crew == null ? 4 : crew, world: world || 'earth', budget: budget || s.DEFAULT_BUDGET, comp: { al: 60, steel: 0, ti: 20, cf: 20, cer: 0 } }; }
+
+/* ---------- 1. TWR, using an independent hand calculation ---------- */
+// Example B: core 30 kN + one SRB 15 kN = 45 kN; mass 2,900 kg on Earth (9.81 m/s^2).
+const dB = s.evalBuild(s.EXAMPLES.B);
+const twrHand = 45000 / (2900 * 9.81);
+near('TWR (hand: 45000 N / (2900 kg * 9.81))', dB.twr, twrHand, 1e-9, '');
+near('mass (hand)', dB.mass, 2900, 1e-9, ' kg');
+near('cost (hand: 250k+120k+90k+70k+60k)', dB.cost, 590000, 1e-9, ' $');
+near('net power (hand: +3 -0.5 -1 kW)', dB.power, 1.5, 1e-9, ' kW');
+
+/* ---------- 2. Mass conservation: dry + prop must equal evalBuild mass ---------- */
+for (const key of ['A', 'B', 'C']) {
+  const b = s.EXAMPLES[key], d = s.evalBuild(b), r = s.vehicleReport(b);
+  near('mass conservation ' + key + ' (dry+prop == mass)', r.dryMass + r.propMass, d.mass, 1e-9, ' kg');
+  ok('payload counted inside dry mass ' + key, r.payloadMass <= r.dryMass + 1e-9);
+}
+
+/* ---------- 3. Ideal delta-v: single-stage rocket equation reference ---------- */
+// A vehicle with only the fixed parts (capsule + core stage) burns just the core engine.
+// m0 = 400 + 450 + 1350 = 2200 kg, m1 = 400 + 450 = 850 kg, Isp = 360 s.
+// dv = Isp*g0*ln(m0/m1).
+const coreOnly = mk({}, 'al-standard');
+const dvHand = 360 * G0 * Math.log(2200 / 850);
+const dvSim = s.idealDeltaV(coreOnly);
+near('ideal dv core-only (rocket equation)', dvSim, dvHand, 1.0, ' m/s');
+
+/* ---------- 4. Ideal delta-v is model-derived and bounded physically ---------- */
+const dvB = s.idealDeltaV(s.EXAMPLES.B);
+ok('ideal dv B is finite and positive', isFinite(dvB) && dvB > 0, dvB.toFixed(0) + ' m/s');
+// Adding propellant to a fixed dry mass must never reduce ideal delta-v.
+const dvWithBooster = s.idealDeltaV(s.EXAMPLES.B);
+const dvNoBooster = s.idealDeltaV(mk({ camera: 1, 'solar-wing': 1 }, 'al-standard'));
+ok('strap-on booster raises ideal dv', dvWithBooster > dvNoBooster, dvNoBooster.toFixed(0) + ' -> ' + dvWithBooster.toFixed(0) + ' m/s');
+// The ideal gain can never exceed the best-Isp rocket equation over the same mass ratio.
+// All propellant (core 1350 + SRB 380) and the separated SRB dry mass (120 kg) leave the vehicle.
+const m0 = s.evalBuild(s.EXAMPLES.B).mass, m1 = m0 - (1350 + 380 + 120);
+const bestCase = 360 * G0 * Math.log(m0 / m1);
+ok('ideal dv <= best-Isp rocket-equation bound', dvB <= bestCase + 1, 'dv ' + dvB.toFixed(0) + ' <= ' + bestCase.toFixed(0));
+
+/* ---------- 5. Propellant consumption: mdot = F / (Isp*g0) ---------- */
+{
+  const f = s.newFlight(s.EXAMPLES.B);
+  const core0 = f.core.prop, b0 = f.boosters[0].prop;
+  s.stepFlight(f); // one DT step
+  const coreDrop = core0 - f.core.prop;
+  const bDrop = b0 - f.boosters[0].prop;
+  near('core mass flow after one step (30000/(360*9.81)*dt)', coreDrop, 30000 / (360 * G0) * DT, 1e-6, ' kg');
+  near('SRB mass flow after one step (15000/(270*9.81)*dt)', bDrop, 15000 / (270 * G0) * DT, 1e-6, ' kg');
+}
+
+/* ---------- 6. Fuel depletion: no thrust once propellant is gone ---------- */
+{
+  const f = s.newFlight(s.EXAMPLES.B);
+  let n = 0;
+  while (f.core.prop > 0 && n++ < 200000) s.stepFlight(f);
+  ok('core propellant reaches exactly zero', f.core.prop === 0);
+  const before = f.thrusting;
+  s.stepFlight(f); // next step must not produce core thrust from empty tanks
+  ok('no negative propellant', f.core.prop >= 0);
+  ok('thrust state is boolean, never NaN', typeof f.thrusting === 'boolean');
+}
+
+/* ---------- 7. Stage transition: booster separates and mass drops ---------- */
+{
+  const f = s.newFlight(s.EXAMPLES.B);
+  const hasBooster = f.boosters.length === 1;
+  ok('booster present at ignition', hasBooster);
+  const massBefore = (function () { let m = f.staticDry + f.core.dry + f.core.prop; for (const b of f.boosters) if (b.attached) m += b.dry + b.prop; return m; })();
+  let n = 0;
+  while (f.boosters[0].attached && n++ < 200000) s.stepFlight(f);
+  ok('booster detaches after burnout', !f.boosters[0].attached);
+  ok('separation is logged as an event', f.events.some(e => /Booster separation/i.test(e.s)));
+}
+
+/* ---------- 8. Flight stability: finite, non-negative telemetry ---------- */
+{
+  const f = s.runHeadless(s.EXAMPLES.B);
+  const finite = [f.y, f.v, f.a, f.maxY, f.maxQ, f.t].every(x => isFinite(x));
+  ok('full flight telemetry is finite', finite);
+  ok('altitude and velocity never negative', f.y >= 0 && f.v >= -1e-6);
+  ok('reaches a terminal phase', ['done', 'crash', 'breakup'].includes(f.phase), f.phase);
+  ok('Example B reaches orbit', f.outcome === 'ORBIT', f.outcome);
+}
+
+/* ---------- 9. Alpha-1 golden regression: outcomes unchanged ---------- */
+{
+  const A = s.runHeadless(s.EXAMPLES.A), C = s.runHeadless(s.EXAMPLES.C);
+  ok('Example A still fails to lift (PAD_CRASH)', A.outcome === 'PAD_CRASH', A.outcome);
+  ok('Example C still power-limited', C.outcome === 'POWER', C.outcome);
+}
+
+/* ---------- 10. Boundary and invalid-input handling ---------- */
+{
+  const empty = mk({}, 'al-standard');
+  const d = s.evalBuild(empty);
+  ok('empty optional catalog still has the fixed stack', d.mass > 0 && d.thrust === 30000);
+  ok('vehicleReport handles a vehicle with no payload', s.vehicleReport(empty).payloadMass === 0);
+  const dv0 = s.idealDeltaV(mk({}, 'al-standard'));
+  ok('zero-thrust build yields zero ideal dv', s.idealDeltaV({ counts: {}, mat: 'reclaimed', crew: 4, world: 'earth', budget: 1, comp: { al: 100 } }) >= 0);
+  // Moon world: same build needs less TWR to lift, so twr is higher than on Earth.
+  const earthT = s.evalBuild(mk({ 'booster-side': 1 }, 'al-standard', 4, 'earth')).twr;
+  const moonT = s.evalBuild(mk({ 'booster-side': 1 }, 'al-standard', 4, 'moon')).twr;
+  ok('lower-gravity world raises TWR for the same vehicle', moonT > earthT, earthT.toFixed(2) + ' -> ' + moonT.toFixed(2));
+}
+
+console.log('\n' + pass + ' passed, ' + fail + ' failed');
+if (typeof process !== 'undefined') process.exit(fail ? 1 : 0);

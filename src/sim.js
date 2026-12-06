@@ -206,6 +206,36 @@ function stepFlight(f){
  if(f.t>3000){ f.phase='done'; f.outcome='SUBORBITAL'; }
 }
 function runHeadless(b){ const f=newFlight(b); let n=0; while(f.phase==='burn'&&n++<80000) stepFlight(f); if(f.phase==='shake'){ f.outcome='PAD_CRASH'; } return f; }
+/* Ideal (loss-free) delta-v of the ACTUAL assembled vehicle.
+   Integrates the same constant-thrust / mass-flow model the flight uses, but with gravity
+   and drag removed. Parallel burn (boosters alongside the core) is handled the way the
+   engine actually burns them, so this is not a naive single-log estimate. It is the ideal
+   velocity gain, NOT a flown velocity: the sim's real apogee still includes gravity and
+   drag losses and is reported separately. */
+function idealDeltaV(b){
+ const f=newFlight(b); let dv=0,n=0;
+ while(n++<400000){
+  let F=0;
+  if(f.core.prop>0) F+=f.core.thrust;
+  for(const bo of f.boosters) if(bo.attached&&bo.prop>0) F+=bo.thrust;
+  if(F<=0) break;
+  dv+=F/fmass(f)*DT;
+  if(f.core.prop>0) f.core.prop=Math.max(0,f.core.prop-f.core.thrust/(f.core.isp*G0)*DT);
+  for(const bo of f.boosters){ if(bo.attached&&bo.prop>0){ bo.prop=Math.max(0,bo.prop-bo.thrust/(bo.isp*G0)*DT); if(bo.prop<=0) bo.attached=false; } }
+ }
+ return dv;
+}
+/* Engineering report computed from the assembled vehicle itself, not from a planning estimate.
+   dryMass + propMass must equal evalBuild's mass (mass-conservation check). */
+function vehicleReport(b){
+ const d=evalBuild(b); let dryMass=0,propMass=0,payloadMass=0;
+ for(const p of PARTS){ const n=count(b,p.id); if(!n) continue; const mm=matFor(b,p);
+  dryMass+=n*p.dry*mm.m; propMass+=n*p.prop; if(p.payload) payloadMass+=n*p.dry; }
+ const wetMass=dryMass+propMass;
+ return {dryMass,propMass,payloadMass,wetMass,massMargin:LIM.mass-wetMass,
+  idealDv:Math.round(idealDeltaV(b)),twr:d.twr,thrust:d.thrust,cost:d.cost,power:d.power,
+  payloadFraction:wetMass>0?payloadMass/wetMass:0,d};
+}
 function clone(b){ return {counts:Object.assign({},b.counts),mat:b.mat,crew:b.crew,world:b.world||'earth',budget:b.budget||DEFAULT_BUDGET,comp:Object.assign({},b.comp||DEF_COMP)}; }
 function boosterTotal(b){ return (b.counts['booster-side']||0)+(b.counts['booster-heavy']||0); }
 function canAdd(b,id){ const p=PBY[id]; if(p.fixed) return false; if((b.counts[id]||0)>=p.max) return false; if(p.booster&&boosterTotal(b)>=2) return false; return true; }
@@ -249,4 +279,4 @@ const EXAMPLES={
  B:{name:'B · Clean orbit',counts:{camera:1,'solar-wing':1,'booster-side':1},mat:'al-standard',crew:4},
  C:{name:'C · Heavy hauler',counts:{'booster-heavy':2,radar:1,spectrometer:1,'solar-wing':1,rtg:1},mat:'al-standard',crew:4}
 };
-if(typeof module!=='undefined') module.exports={recommend,DESTS,PURPS,FUELS,PROPS,suitability,blend,setCustom,USES,WORLD_TIP,CONST,DEF_COMP,DEFAULT_BUDGET,WORLDS,improve,neighbors,evalBuild,runHeadless,advise,EXAMPLES,MATS,userMaterial,validateUserMaterial,PARTS,efficiency,failures,newFlight,stepFlight};
+if(typeof module!=='undefined') module.exports={recommend,DESTS,PURPS,FUELS,PROPS,suitability,blend,setCustom,USES,WORLD_TIP,CONST,DEF_COMP,DEFAULT_BUDGET,WORLDS,improve,neighbors,evalBuild,runHeadless,advise,EXAMPLES,MATS,userMaterial,validateUserMaterial,PARTS,efficiency,failures,newFlight,stepFlight,idealDeltaV,vehicleReport};
