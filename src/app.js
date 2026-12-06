@@ -236,7 +236,12 @@ function frame3D(dt){
  }
  if(exLight){const burn=rk&&mode==='flight'&&fl&&fl.phase==='burn'&&fl.core.prop>0&&!exploded;exLight.intensity=burn?3+Math.random()*1.5:(shake?1.2:0);exLight.position.set(rkx,rky-1.5,rkz);}
  if(fl&&rk&&R){
-  if(fl.coreDrop&&!coreDone){coreDone=true;scene.add(rk.low);shed(rk.low,rkx,rky,rkz,0,-3,0,.6,.4);}
+  if(fl.coreDrop&&!coreDone){coreDone=true;scene.add(rk.low);shed(rk.low,rkx,rky,rkz,0,-3,0,.6,.4);
+   /* the upper stage gets its own engine bell and the exhaust moves up to it, so it no longer burns from empty air */
+   const bm=new THREE.MeshStandardMaterial({color:0x3a3f4a,metalness:.9,roughness:.35,side:THREE.DoubleSide});
+   const up=new THREE.Group();up.position.y=2.2;up.add(new THREE.Mesh(new THREE.CylinderGeometry(.5,.5,.06,32),new THREE.MeshStandardMaterial({color:0x1d222c,metalness:.7,roughness:.4}),0,0,0));
+   const bell=new THREE.Mesh(lathe(bellPts(.09,.24,.5),24),bm);bell.position.y=-.45;up.add(bell);
+   const coreG=rk.parts['core-stage'][0];coreG.add(up);rk.flame.position.y=1.75;}
   if(fl.fairDrop&&!fairDone){fairDone=true;rk.fair.forEach(f=>shed(f.g,rkx,rky+6.1,rkz,f.s*5,2,0,0,-f.s*1.6));}
  }
  if(deployT>=0&&rk&&rk.parts['solar-wing']){deployT+=dt;const k=1-Math.pow(1-clamp(deployT/2.2,0,1),3);rk.parts['solar-wing'].forEach(w=>{w.visible=true;w.scale.set(1,1,Math.max(.05,k));});}
@@ -340,7 +345,7 @@ function endFlight(){
  if(mode==='ended')return;mode='ended';samples.push({t:fl.t,alt:fl.y/1000,v:fl.v});stopRumble();$('#speedRow').hidden=true;
  /* Physics completion is recorded separately from the visual one: a hidden tab can finish the
     flight long before a frame is drawn. */
- flightLog.physicsAt=performance.now();flightLog.outcome=fl.outcome;
+ flightLog.physicsAt=performance.now();flightLog.outcome=fl.outcome;rlAdd(fl.outcome);
  const o=fl.outcome;setStatus(o==='ORBIT'?'Orbit reached':o==='PAD_CRASH'?'Lost on pad':o==='BREAKUP'?'Structural failure':o==='POWER'?'Power failure':'Suborbital');
  if(o==='ORBIT'){blip(660,.2,'sine',.05);setTimeout(()=>blip(880,.3,'sine',.05),180);}
  if((o==='ORBIT'||o==='POWER')&&build.counts['solar-wing']){deployT=0;logEv('Solar arrays deployed','ok',fl.t);banner('Solar arrays deployed');}
@@ -348,6 +353,16 @@ function endFlight(){
  debTimer=setTimeout(showDeb,wait);
 }
 
+/* ---------- recent launches list ---------- */
+const RL_KEY='ng-recent-launches';
+function rlSave(e){try{const a=JSON.parse(localStorage.getItem(RL_KEY)||'[]');a.unshift(e);localStorage.setItem(RL_KEY,JSON.stringify(a.slice(0,8)));}catch(x){}}
+function rlLoad(){try{return JSON.parse(localStorage.getItem(RL_KEY)||'[]');}catch(x){return [];}}
+function rlItem(e){const li=document.createElement('li');li.className=e.ok?'ok':'bad';[['b',e.name],['span',e.desc],['em',e.date]].forEach(p=>{const n=document.createElement(p[0]);n.textContent=p[1];li.appendChild(n);});return li;}
+function rlRender(){const ul=$('#rlList');if(!ul)return;rlLoad().slice().reverse().forEach(e=>ul.insertBefore(rlItem(e),ul.firstChild));while(ul.children.length>7)ul.removeChild(ul.lastChild);}
+function rlAdd(o){const ul=$('#rlList');const km=Math.round((fl.maxY||0)/1000);
+ const ok=o==='ORBIT';const res=ok?'Orbit, '+km+' km':o==='PAD_CRASH'?'Lost on the pad':o==='BREAKUP'?'Lost, structure failed at '+km+' km':o==='POWER'?'Power failure in orbit':'Fell short at '+km+' km';
+ const d=new Date();const e={name:mission.name||'Untitled',desc:(mission.payload||mission.purp||'Test flight')+' · '+res,ok:ok,date:d.toLocaleDateString('en-US',{month:'short',day:'2-digit'})};
+ rlSave(e);if(ul){ul.insertBefore(rlItem(e),ul.firstChild);while(ul.children.length>7)ul.removeChild(ul.lastChild);}}
 /* ---------- debrief ---------- */
 function gateText(k,g,d,b){
  const m=MATS[b.mat].n;
@@ -820,7 +835,7 @@ document.addEventListener('visibilitychange',()=>{
 });
 window.addEventListener('focus',()=>{last=performance.now();});
 window.addEventListener('blur',()=>{flightLog.blurred=performance.now();});
-refPhotos();init3D();renderAll();renderHero();document.body.dataset.world='earth';setView('hero');logEv('Starter build loaded. Add parts, then launch.','');
+rlRender();refPhotos();init3D();renderAll();renderHero();document.body.dataset.world='earth';setView('hero');logEv('Starter build loaded. Add parts, then launch.','');
 window.__ngFlight={
  get status(){
   const done=simDone();
