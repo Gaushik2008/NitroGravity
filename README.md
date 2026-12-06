@@ -82,3 +82,13 @@ Both keys stay server-side; the browser only ever calls `/api/agent` and `/api/r
 
 ## Staging
 Boosters separate, the engine section drops after core cutoff, the fairing splits at 70 km and the solar array deploys in orbit.
+
+## 3D Workshop
+
+Open **3D Workshop** in the sidebar to build a whole rocket by hand. Every part is a real 3D shape you size yourself, by dragging its orange handles in the view or typing exact values: nose cone (ogive, cone, parabolic, blunt), payload, avionics, decoupler, propellant tank, engine bell, strap-on boosters and fins.
+
+- Mass comes from shell area x wall thickness x material density, propellant from tank volume, thrust from F = Cf x Pc x At.
+- Stability uses the Barrowman centre of pressure against the centre of gravity, checked at liftoff and after every stage drop.
+- Tank walls are checked for axial buckling under the stage load. Checks list what to fix; you can still fly a failing rocket and see why it fails (tumble, breakup, pad crash, fell short).
+- Templates, undo and redo, autosave, JSON export and import. Own canvas renderer, so it needs no WebGL.
+- Logic: `src/workshop.js` (tested by `node tests/workshop.js`), view: `src/wsview.js`.

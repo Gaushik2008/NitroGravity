@@ -398,9 +398,59 @@ button:disabled{filter:saturate(.65)}
  #nav nav #nv-panel{display:none}
 }
 @media(max-width:420px){#nav .logo .wm{font-size:11px}#nav nav{gap:2px}#nav nav .nav-link{padding-inline:9px}#nav nav #nv-agent{padding-inline:10px}}
+
+/* ---------- Workshop: manual 3D rocket modelling ---------- */
+#ws{position:absolute;inset:0;z-index:5;display:grid;grid-template-columns:268px minmax(0,1fr) 308px;background:var(--bg);padding-top:56px}
+#ws[hidden]{display:none}
+#ws aside{min-height:0;overflow-y:auto;background:var(--surface);scrollbar-width:thin;scrollbar-color:#2b364a transparent;padding:14px 14px 18px;display:flex;flex-direction:column;gap:12px}
+#wsL{border-right:1px solid var(--line)}#wsR{border-left:1px solid var(--line)}
+#ws h3{margin:0;font:500 17px/1.2 var(--serif)}#ws h4{margin:4px 0 0;font:600 11px/1 var(--sans);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+#ws input[type=text],#ws input[type=number],#ws select{width:100%;min-height:36px;background:var(--surface2);border:1px solid var(--line2);border-radius:10px;color:var(--text);font:500 13px var(--sans);padding:0 10px}
+#ws input:focus-visible,#ws select:focus-visible,#ws button:focus-visible{outline:2px solid var(--thrust);outline-offset:1px}
+#wsName{font:500 16px var(--serif)!important}
+.ws-line{display:flex;gap:8px}.ws-line select{flex:1;min-width:0}
+#ws button{font:600 13px var(--sans);min-height:36px;padding:0 12px;border-radius:10px;border:1px solid var(--line2);background:var(--surface2);color:var(--text);transition:background .15s,border-color .15s}
+#ws button:hover:not(:disabled){background:#1a2334;border-color:#3a4760}#ws button:disabled{opacity:.4;cursor:not-allowed}
+#ws button.pri{background:var(--thrust);border-color:var(--thrust);color:#1a0b02}#ws button.pri:hover:not(:disabled){background:var(--thrust2);border-color:var(--thrust2)}
+#ws button.danger{color:#ff8b9b}
+#wsList{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:3px}
+.ws-row{display:flex!important;align-items:center;gap:10px;width:100%;text-align:left;background:none!important;border-color:transparent!important;min-height:38px!important}
+.ws-row:hover{background:rgba(255,255,255,.05)!important}.ws-row.on{background:rgba(255,106,43,.14)!important;border-color:rgba(255,106,43,.5)!important}
+.ws-row i{width:12px;height:12px;border-radius:4px;flex:none}.ws-row .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ws-row em{font:500 11px var(--sans);color:var(--muted);font-style:normal}
+.ws-empty,.ws-hint{color:var(--muted);font-size:13px;line-height:1.5;margin:0;list-style:none}
+.f{display:flex;flex-direction:column;gap:5px}.f>span{font:500 12px var(--sans);color:var(--muted)}.f em{font-style:normal;color:#7f8aa0}
+.num{display:grid;grid-template-columns:minmax(0,1fr) 78px;gap:8px;align-items:center}.num input[type=range]{accent-color:var(--thrust);width:100%}
+.ws-read{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:2px 0}.ws-read div{background:var(--surface2);border-radius:10px;padding:8px 10px}.ws-read dt{font:500 11px var(--sans);color:var(--muted)}.ws-read dd{margin:3px 0 0;font:600 14px var(--sans)}
+.ws-btns{display:flex;gap:6px;flex-wrap:wrap}.ws-btns button{flex:1}
+#wsChecks{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+#wsChecks li{display:flex;gap:9px;font:500 12.5px/1.45 var(--sans);color:#c5cddc}
+#wsChecks i{flex:none;width:8px;height:8px;border-radius:50%;margin-top:6px;background:var(--muted)}#wsChecks .ok i{background:var(--ok)}#wsChecks .warn i{background:var(--warn)}#wsChecks .bad i{background:var(--bad)}
+#wsMain{position:relative;min-width:0;min-height:0;display:flex;flex-direction:column}
+#wsCv{flex:1;min-height:0;width:100%;display:block;touch-action:none;cursor:default;outline:none}
+.ws-tools{position:absolute;top:10px;left:10px;right:10px;display:flex;gap:6px;flex-wrap:wrap;pointer-events:none}.ws-tools>*{pointer-events:auto}
+.ws-tools .grp{display:flex;gap:4px;background:rgba(11,16,26,.82);border:1px solid var(--line2);border-radius:12px;padding:4px;backdrop-filter:blur(8px)}
+.ws-tools button{min-height:32px!important;padding:0 10px!important;background:none!important;border-color:transparent!important}.ws-tools button[aria-pressed=true]{background:rgba(255,255,255,.1)!important}
+.ws-bar{flex:none;display:flex;align-items:center;gap:14px;padding:10px 14px;border-top:1px solid var(--line);background:var(--surface);flex-wrap:wrap}
+#wsStats{flex:1;display:flex;gap:6px 18px;flex-wrap:wrap;align-items:center;min-width:0}#wsStats div{display:flex;flex-direction:column;gap:3px}#wsStats span{font:500 10.5px var(--sans);color:var(--muted);letter-spacing:.03em}#wsStats b{font:600 14px var(--sans)}
+#wsStats .st b.ok{color:var(--ok)}#wsStats .st b.bad{color:var(--bad)}
+#wsGo{min-height:42px!important;padding:0 22px!important}
+#wsFly{position:absolute;top:10px;right:10px;width:min(300px,60%);display:flex;flex-direction:column;gap:8px;background:rgba(11,16,26,.82);border:1px solid var(--line2);border-radius:14px;padding:10px;backdrop-filter:blur(8px)}
+#wsFly[hidden],#wsDeb[hidden]{display:none}
+#wsLog{list-style:none;margin:0;padding:0;font:500 12px/1.5 var(--sans);color:#c5cddc;max-height:180px;overflow:auto}
+#wsDeb{position:absolute;inset:0;display:grid;place-items:center;background:rgba(4,6,11,.5);padding:16px}
+.ws-deb{width:min(420px,100%);background:var(--surface);border:1px solid var(--line2);border-radius:18px;padding:22px;display:flex;flex-direction:column;gap:12px}
+.ws-deb h3{font:400 28px/1.1 var(--serif)}.ws-deb.good h3{color:var(--ok)}.ws-deb.bad h3{color:var(--bad)}.ws-deb p{margin:0;color:#c5cddc;font-size:14px;line-height:1.5}.ws-deb .tip{color:var(--thrust2)}
+.ws-deb dl{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0}.ws-deb dl div{background:var(--surface2);border-radius:10px;padding:10px}.ws-deb dt{font-size:11px;color:var(--muted)}.ws-deb dd{margin:3px 0 0;font:600 17px var(--sans)}
+#ws.flying .ws-tools,#ws.flying #wsL,#ws.flying #wsR{display:none}#ws.flying{grid-template-columns:minmax(0,1fr)}
+body:has(#app.ws) #ref{display:none}
+#app.ws #hero,#app.ws #hudTL,#app.ws #hudTR,#app.ws #bar,#app.ws #log{display:none!important}
+@media (max-width:1280px){#ws{grid-template-columns:230px minmax(0,1fr) 270px}}
+@media (max-width:900px){#ws{position:relative;inset:auto;display:flex;flex-direction:column;padding-top:0;min-height:calc(100dvh - 56px)}#wsMain{order:0;height:62dvh;flex:none}#wsL{order:1;border:0;border-top:1px solid var(--line)}#wsR{order:2;border:0;border-top:1px solid var(--line)}#ws.flying #wsMain{height:80dvh}
+ #app.ws #bay{display:none}body:has(#app.ws){overflow:auto}#app.ws #stage{overflow:visible;height:auto}}
+@media (prefers-reduced-motion:reduce){#ws *{transition:none!important}}
 </style>
 <div id="ref" aria-label="Reference launch photographs"><span class="cap">Real launches</span></div>
-<div id="mnav"><button class="logo" data-view="hero" aria-label="Nitro Gravity home"><i></i><span class="wm">Nitro<em>Gravity</em></span></button><nav aria-label="Primary"><button data-view="hero">Mission</button><button data-pk="open">Setup</button><button data-view="build">Build<span class="lg"> &amp; launch</span></button><button class="mute" aria-pressed="false">Sound on</button></nav></div>
+<div id="mnav"><button class="logo" data-view="hero" aria-label="Nitro Gravity home"><i></i><span class="wm">Nitro<em>Gravity</em></span></button><nav aria-label="Primary"><button data-view="hero">Mission</button><button data-pk="open">Setup</button><button data-view="build">Build<span class="lg"> &amp; launch</span></button><button data-view="workshop">Workshop</button><button class="mute" aria-pressed="false">Sound on</button></nav></div>
 <div id="app" class="hero">
  <aside id="bay" aria-label="Sidebar">
   <div class="sb-h"><button class="sb-logo" data-view="hero" aria-label="Nitro Gravity home"><i></i><span class="wm">Nitro<em>Gravity</em></span></button><button class="sb-ico" id="nv-panel" data-bay="toggle" aria-expanded="true" aria-label="Collapse sidebar" title="Collapse sidebar"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="14" height="12" rx="3"/><path d="M7 3v12"/></svg></button></div>
@@ -408,6 +458,7 @@ button:disabled{filter:saturate(.65)}
    <button data-view="hero" id="nv-hero" title="Mission"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="9" r="6.5"/><path d="M2.5 9h13M9 2.5c2 2 2 11 0 13M9 2.5c-2 2-2 11 0 13"/></svg><span class="sb-lbl">Mission</span></button>
    <button data-pk="open" id="nv-setup" title="Setup"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5.5h7M14 5.5h1M3 12.5h1M8 12.5h7"/><circle cx="12" cy="5.5" r="1.7"/><circle cx="6" cy="12.5" r="1.7"/></svg><span class="sb-lbl">Setup</span></button>
    <button data-view="build" id="nv-build" title="Build &amp; launch"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 2c3 2 4 5 3.5 8.5L9 14l-3.5-3.5C5 7 6 4 9 2z"/><circle cx="9" cy="7" r="1.2"/><path d="M5.5 10.5l-2 2.5M12.5 10.5l2 2.5"/></svg><span class="sb-lbl">Build &amp; launch</span></button>
+   <button data-view="workshop" id="nv-workshop" title="3D Workshop"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 2l6 3.2v7.6L9 16l-6-3.2V5.2z"/><path d="M3 5.2l6 3.3 6-3.3M9 8.5V16"/></svg><span class="sb-lbl">3D Workshop</span></button>
   </nav>
   <div class="bay-body">
   <section class="sb-rules" aria-labelledby="rl"><h2 id="rl">Launch rules</h2><ul><li><span>Thrust-to-weight of at least <b>1.2</b></span></li><li><span>Cost within your <b>budget</b> (default $10M)</span></li><li><span>Mass up to <b>5,000 kg</b></span></li><li><span>Net power above <b>0 kW</b></span></li><li><span>Structure holds the liftoff load (<b>3 g</b> for plain aluminium)</span></li><li><span>Reach <b>100 km</b> to count as orbit</span></li></ul></section>
@@ -449,6 +500,25 @@ button:disabled{filter:saturate(.65)}
  <div id="peek" hidden role="dialog" aria-modal="false" aria-labelledby="pkT"><div class="pk-scrim" data-pk="close"></div><aside class="pk-pan"><div class="pk-h"><div><h3 id="pkT">Mission setup</h3><p id="pkS"></p></div><button class="pk-x" data-pk="close" aria-label="Close mission setup">×</button></div><div class="pk-ph" aria-hidden="true"><span class="cap">Launch complex · live view</span></div><div class="pk-st" id="pkSteps"></div><div id="pkBody"></div><div class="pk-f"><button class="btn" id="pkBack" data-pk="back">Back</button><button class="btn pri" id="pkNext" data-pk="next">Next</button></div></aside></div>
  <section id="stage" aria-label="3D launchpad viewport">
   <div class="topbar" aria-hidden="true"><b id="tbT">Mission</b><i></i><span id="tbS"></span></div>
+  <div id="ws" hidden role="region" aria-label="Rocket workshop">
+   <aside id="wsL" aria-label="Parts">
+    <input id="wsName" type="text" maxlength="40" aria-label="Rocket name" value="My rocket">
+    <div class="ws-line"><select id="wsTpl" aria-label="Template"></select><button id="wsTplGo">Load</button></div>
+    <label class="f"><span>Default material</span><select id="wsMat"></select></label>
+    <h4>Parts, top to bottom</h4><ul id="wsList"></ul>
+    <div class="ws-line"><select id="wsAddKind" aria-label="Part type"></select><button id="wsAdd" class="pri">Add</button></div>
+    <div class="ws-line"><button id="wsExport" style="flex:1">Export</button><label class="ws-imp"><button type="button" style="width:100%" onclick="this.nextElementSibling.click()">Import</button><input id="wsImport" type="file" accept=".json,application/json" hidden></label></div>
+   </aside>
+   <div id="wsMain">
+    <canvas id="wsCv" tabindex="0" aria-label="3D rocket bench. Drag to orbit, scroll to zoom, click a part to select it, drag the orange handles to resize."></canvas>
+    <div class="ws-tools"><div class="grp"><button id="wsUndo" aria-label="Undo">Undo</button><button id="wsRedo" aria-label="Redo">Redo</button></div><div class="grp"><button data-wsview="iso">3D</button><button data-wsview="front">Front</button><button data-wsview="side">Side</button><button data-wsview="top">Top</button></div><div class="grp"><button id="wsWire" aria-pressed="false">Wireframe</button></div></div>
+    <div id="wsFly" hidden><div class="ws-line"><button data-wsspeed="1" aria-pressed="false">1x</button><button data-wsspeed="3" aria-pressed="true">3x</button><button data-wsspeed="8" aria-pressed="false">8x</button><button id="wsStop" style="margin-left:auto">Stop</button></div><ol id="wsLog"></ol></div>
+    <div id="wsDeb" hidden></div>
+    <div class="ws-bar"><div id="wsStats"></div><button id="wsGo" class="pri">Launch test</button></div>
+   </div>
+   <aside id="wsR" aria-label="Inspector"><div id="wsInsp"></div><h4>Checks</h4><ul id="wsChecks"></ul></aside>
+  </div>
+
   <div id="hero"><div class="wtabs" id="wtabs"></div>
    <div class="hero-main"><div class="eyebrow" id="hEye"></div><div class="serif-line"><em>Launch</em> from</div><h2 id="hTitle"></h2><p class="copy" id="hCopy"></p>
     <div class="cta-row"><button class="cta" data-pk="open">Plan mission <span class="arr" aria-hidden="true">→</span></button><button class="cta ghost" data-view="build">Open the builder</button><button class="cta ghost" data-view="workshop">3D Workshop</button><button class="cta ghost" data-ag="open">Agent Build</button></div></div>

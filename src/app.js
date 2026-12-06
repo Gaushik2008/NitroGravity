@@ -614,7 +614,7 @@ function renderHero(){const w='earth',c=COPY[w];
  $('#hStrip').innerHTML=c.s.map(x=>'<div><small>'+x[0]+'</small><b>'+x[1]+(x[2]?'<span>'+x[2]+'</span>':'')+'</b></div>').join('');
  $('#wsel').innerHTML='';}
 function setWorld(w){if(mode!=='build')return;document.body.dataset.world='earth';applyWorld('earth');renderHero();renderAll();}
-function setView(v){if(mode!=='build'&&v==='hero')return;view=v;$('#app').classList.toggle('hero',v==='hero');document.querySelectorAll('.sb-nav [data-view],#mnav nav [data-view]').forEach(b=>b.setAttribute('aria-current',String(b.dataset.view===v)));renderTop();
+function setView(v){if(mode!=='build'&&v==='hero')return;view=v;$('#app').classList.toggle('hero',v==='hero');$('#app').classList.toggle('ws',v==='workshop');if(window.NGWS)NGWS.show(v==='workshop');if(v==='workshop'&&innerWidth>900&&bayOpen()&&!wsAuto){wsAuto=1;setBay(false);}document.querySelectorAll('.sb-nav [data-view],#mnav nav [data-view]').forEach(b=>b.setAttribute('aria-current',String(b.dataset.view===v)));renderTop();
  cam.user=0;cam.pol=v==='hero'?1.42:1.32;cam.dist=v==='hero'?(innerWidth<900?34:24):17;if(v==='build')renderAll();
  setTimeout(resize,30);}
 
@@ -622,7 +622,8 @@ function setView(v){if(mode!=='build'&&v==='hero')return;view=v;$('#app').classL
 function setBay(open){$('#app').classList.toggle('bay-closed',!open);document.querySelectorAll('[data-bay=toggle]').forEach(b=>{const l=open?'Collapse sidebar':'Expand sidebar';b.setAttribute('aria-expanded',String(open));b.setAttribute('aria-label',l);b.title=l;});}
 let peekCollapsed=false;
 function closePeek(){$('#peek').hidden=true;if(peekCollapsed){peekCollapsed=false;setBay(true);}}
-function renderTop(){const t=$('#tbT'),s=$('#tbS');if(!t)return;t.textContent=view==='hero'?'Mission':'Build & launch';s.textContent=view==='hero'?'Earth launch pad':mission.name+' · '+DESTS[parseDest(mission.dest)].n;}
+let wsAuto=0;
+function renderTop(){const t=$('#tbT'),s=$('#tbS');if(!t)return;t.textContent=view==='hero'?'Mission':view==='workshop'?'3D Workshop':'Build & launch';s.textContent=view==='workshop'?'Model every part by hand':view==='hero'?'Earth launch pad':mission.name+' · '+DESTS[parseDest(mission.dest)].n;}
 function bayOpen(){return !$('#app').classList.contains('bay-closed');}
 
 /* ---------- events ---------- */

@@ -158,8 +158,8 @@ const WS=(function(){
    if(s.prop>0&&s.Fvac<=0){add('bad','noeng','Stage '+s.n+' has propellant but no engine, so it cannot burn.');blockers.push('noeng');}
    if(s.mixed)add('warn','mixed','Stage '+s.n+' mixes propellants. Isp is averaged by mass.');});
   if(!hasNose&&stackRows.length)add('warn','nose','No nose cone on top. A flat top has about four times the drag.');
-  if(s1){add(twr>=S.LIM.twr?'ok':'bad','twr',twr>=S.LIM.twr?'Thrust-to-weight '+twr.toFixed(2)+' at sea level.':'Thrust-to-weight '+twr.toFixed(2)+' is below '+S.LIM.twr+'. It will not leave the pad. Add thrust or remove mass.');if(twr<S.LIM.twr)blockers.push('twr');}
-  if(parts.length&&stackRows.length){const mg=worst;add(mg>=1?'ok':mg>=0?'warn':'bad','stab',mg>=1?'Stable: centre of pressure sits '+mg.toFixed(1)+' calibers behind the centre of gravity.':mg>=0?'Marginal stability ('+mg.toFixed(2)+' calibers'+(worstAt?' after stage '+(worstAt-1)+' is dropped':'')+'). Move fins lower or make them bigger.':'Unstable ('+mg.toFixed(2)+' calibers'+(worstAt?' after stage '+(worstAt-1)+' is dropped':' at liftoff')+'). The centre of pressure is ahead of the centre of gravity, so it will tumble. Add or enlarge fins low on the body.');}
+  if(s1){add(twr>=S.LIM.twr?'ok':'bad','twr',twr>=S.LIM.twr?'Thrust-to-weight '+twr.toFixed(2)+' at sea level.':'Thrust-to-weight '+twr.toFixed(2)+' is below '+S.LIM.twr+'. It will not leave the pad. Add thrust or remove mass.');}
+  if(parts.length&&stackRows.length){const mg=worst;add(mg>=.5?'ok':mg>=0?'warn':'bad','stab',mg>=.5?((mg>=1?'Stable: ':'Stable enough: ')+'centre of pressure sits '+mg.toFixed(1)+' calibers behind the centre of gravity.'):mg>=0?'Marginal stability ('+mg.toFixed(2)+' calibers'+(worstAt?' after stage '+(worstAt-1)+' is dropped':'')+'). Move fins lower or make them bigger.':'Unstable ('+mg.toFixed(2)+' calibers'+(worstAt?' after stage '+(worstAt-1)+' is dropped':' at liftoff')+'). The centre of pressure is ahead of the centre of gravity, so it will tumble. Add or enlarge fins low on the body.');}
   struct.forEach(q=>{const nm=q.p.name||'Tank';add(q.margin>=1.25?'ok':q.margin>=1?'warn':'bad','struct'+q.p.id,q.margin>=1.25?nm+' holds its load (safety factor '+q.margin.toFixed(1)+').':q.margin>=1?nm+' is close to buckling (safety factor '+q.margin.toFixed(2)+'). Thicken the wall.':nm+' will buckle: stress '+q.sigma.toFixed(0)+' MPa against an allowable '+q.allow.toFixed(0)+' MPa. Thicken the wall or widen it.');
    if(q.slender>10)add(q.slender>14?'bad':'warn','slend'+q.p.id,nm+' is '+q.slender.toFixed(0)+' diameters long. '+(q.slender>14?'Too slender, it will bend.':'Slender, watch bending.'));});
   if(wet>S.LIM.mass)add('bad','mass','Launch mass '+Math.round(wet)+' kg is over the '+S.LIM.mass+' kg limit.');else if(wet>0)add('ok','mass','Launch mass '+Math.round(wet)+' kg, limit '+S.LIM.mass+' kg.');
@@ -168,7 +168,7 @@ const WS=(function(){
   if(dvT>0)add(dvT>=3000?'ok':'info','dv','Ideal delta-v '+Math.round(dvT)+' m/s across '+burning.length+' stage'+(burning.length>1?'s':'')+'.');
   const bad=checks.some(c=>c.k==='bad');
   return {rows:rows,parts:parts,stages:stageList,dvs:dvs,dv:dvT,mass:{dry:sumDry,prop:sumProp,wet:wet,payload:payload},cost:cost,days:hours/8/3,structKg:structKg,
-   height:top,Rref:Rref,Rmax:Rmax,cg:lift.cg,cp:lift.cp,margin:worst,twr:twr,Fsl:Fsl,CdA:CdA,struct:struct,checks:checks,blockers:blockers,ready:!blockers.length&&!bad,ok:!bad,margins:marginsBy};}
+   height:top,Rref:Rref,Rmax:Rmax,cg:lift.cg,cp:lift.cp,margin:worst,twr:twr,Fsl:Fsl,CdA:CdA,struct:struct,checks:checks,blockers:blockers,ready:!blockers.length,ok:!bad,margins:marginsBy};}
 
  /* ---- flight: the same atmosphere and integrator the game uses, with stages from the design ---- */
  function fly(d,A){A=A||analyze(d);const W=S.WORLDS.earth,dt=S.DT,out={samples:[],events:[],outcome:null,maxY:0,maxQ:0,maxA:0,A:A};
@@ -208,21 +208,23 @@ const WS=(function(){
 
  /* ---- templates ---- */
  function fromList(name,mat,list){return sanitize({name:name,mat:mat,parts:list});}
+ function upperFins(d){const r=layout(d).find(w=>w.p.name==='Upper engine'),f=d.parts.find(p=>p.name==='Upper fins');if(r&&f)f.lift=r.y0;return d;}
  const TEMPLATES={
   starter:{name:'Single stage',note:'One tank, one engine. The simplest rocket that reaches 100 km.',make:()=>fromList('Single stage','al-standard',[
    {kind:'engine',name:'Main engine',rt:4.4,eps:18,pc:7,stage:1},{kind:'tank',name:'Propellant tank',r:.5,L:4,t:3,fuel:'kerolox',stage:1},
    {kind:'avionics',name:'Guidance',r:.42,L:.3},{kind:'payload',name:'Payload',r:.45,L:1.2,m:200},{kind:'nose',name:'Nose',r:.5,L:1.6,shape:'ogive',t:2},
-   {kind:'fin',name:'Fins',span:.55,root:.9,tip:.35,sweep:.4,n:4,t:6,lift:0}])},
-  twostage:{name:'Two stage',note:'A booster stage and an upper stage. More delta-v for the mass.',make:()=>fromList('Two stage','al-lithium',[
+   {kind:'fin',name:'Fins',span:1.15,root:1.6,tip:.55,sweep:.8,n:4,t:6,lift:0}])},
+  twostage:{name:'Two stage',note:'A booster stage and an upper stage. More delta-v for the mass.',make:()=>upperFins(fromList('Two stage','al-lithium',[
    {kind:'engine',name:'Booster engine',rt:5.2,eps:12,pc:8,stage:1},{kind:'tank',name:'Booster tank',r:.55,L:3.2,t:3,fuel:'kerolox',stage:1},{kind:'decoupler',name:'Interstage',r:.55,L:.2,stage:1},
    {kind:'engine',name:'Upper engine',rt:2.3,eps:40,pc:7,stage:2},{kind:'tank',name:'Upper tank',r:.45,L:1.8,t:2,fuel:'kerolox',stage:2},
    {kind:'avionics',name:'Guidance',r:.4,L:.3},{kind:'payload',name:'Payload',r:.42,L:1.0,m:150},{kind:'nose',name:'Nose',r:.45,L:1.5,shape:'ogive',t:2},
-   {kind:'fin',name:'Fins',span:.6,root:1,tip:.35,sweep:.45,n:4,t:6,lift:0,stage:1}])},
+   {kind:'fin',name:'Booster fins',span:1.4,root:1.9,tip:.6,sweep:.9,n:4,t:6,lift:0,stage:1},
+   {kind:'fin',name:'Upper fins',span:1.05,root:1.4,tip:.45,sweep:.7,n:4,t:5,lift:0,stage:2}]))},
   strap:{name:'Strap-on boosters',note:'A core stage with two solid boosters for extra lift-off thrust.',make:()=>fromList('Strap-on boosters','al-standard',[
    {kind:'engine',name:'Core engine',rt:3.6,eps:20,pc:7,stage:2},{kind:'tank',name:'Core tank',r:.5,L:3.2,t:3,fuel:'kerolox',stage:2},
    {kind:'avionics',name:'Guidance',r:.42,L:.3},{kind:'payload',name:'Payload',r:.45,L:1.2,m:200},{kind:'nose',name:'Nose',r:.5,L:1.6,shape:'ogive',t:2},
    {kind:'booster',name:'Solid booster',r:.24,L:2.2,t:2,fuel:'solid',rt:3.2,eps:8,pc:6,n:2,lift:0,stage:1},
-   {kind:'fin',name:'Fins',span:.6,root:1,tip:.4,sweep:.5,n:4,t:6,lift:0,stage:2}])},
+   {kind:'fin',name:'Fins',span:1.5,root:2,tip:.7,sweep:1,n:4,t:6,lift:0,stage:2}])},
   blank:{name:'Blank sheet',note:'Start from nothing and model every part yourself.',make:()=>sanitize({name:'My rocket',mat:'al-standard',parts:[]})}
  };
 

@@ -10,6 +10,6 @@ app=app[:-5]+'\n'+rd('bridge.js')+'\n})();'
 imgs=json.dumps(json.load(open('src/imgs.json')))
 out=(head+'\n'+rd('agent.html')+'\n<script>window.NG_IMGS='+imgs+';</script>\n'
  '<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>\n'
- '<script>\n'+rd('sim.js')+'\n</script>\n<script>\n'+rd('agent-core.js')+'\n</script>\n'
- '<script>\n'+app+'\n</script>\n<script>\n'+rd('agent-ui.js')+'\n</script>\n')
+ '<script>\n'+rd('sim.js')+'\n</script>\n<script>\n'+rd('workshop.js')+'\n</script>\n<script>\n'+rd('agent-core.js')+'\n</script>\n'
+ '<script>\n'+app+'\n</script>\n<script>\n'+rd('agent-ui.js')+'\n</script>\n<script>\n'+rd('wsview.js')+'\n</script>\n')
 open('index.html','w').write(out)
