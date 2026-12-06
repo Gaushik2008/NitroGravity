@@ -3,11 +3,17 @@ const BASE=(process.env.LLM_BASE_URL||'https://integrate.api.nvidia.com/v1').rep
 const MODEL=process.env.NG_MODEL_STUDIO_MODEL||'nvidia/nemotron-3.5-lightning-30b-a3b';
 const KEY=()=>process.env.NVIDIA_API_KEY||process.env.Nvidia_key||process.env.NVIDIA_KEY||process.env.LLM_API_KEY||'';
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,Number(v)||0));
+/* Best-effort per-instance rate limit, same approach as /api/agent. Model generation is the heaviest call, so the cap is lower. */
+const hits=new Map(),LIMIT=20,WINDOW=10*60*1000;
+function limited(ip){const now=Date.now(),arr=(hits.get(ip)||[]).filter(t=>now-t<WINDOW);arr.push(now);hits.set(ip,arr);
+ if(hits.size>500)for(const[k,v]of hits)if(!v.some(t=>now-t<WINDOW))hits.delete(k);return arr.length>LIMIT;}
 module.exports=async(req,res)=>{
  res.setHeader('Cache-Control','no-store');
  if(req.method==='GET')return res.status(200).json({ok:true,available:!!KEY(),model:KEY()?MODEL:null});
  if(req.method!=='POST')return res.status(405).json({error:'method_not_allowed'});
  if(!KEY())return res.status(503).json({error:'no_api_key'});
+ const ip=String((req.headers&&req.headers['x-forwarded-for']||'').split(',')[0]||'local').trim();
+ if(limited(ip))return res.status(429).json({error:'rate_limited'});
  const prompt=String(req.body&&req.body.prompt||'').trim().slice(0,1000);
  if(prompt.length<5)return res.status(400).json({error:'prompt_too_short'});
  const system='You are a professional procedural 3D artist. Convert the user description into a detailed, coherent, multi-part 3D model recipe. Return ONLY valid JSON: {"name":"short name","description":"one sentence","parts":[{"shape":"box|cylinder|cone|sphere|torus","size":[x,y,z],"position":[x,y,z],"rotation":[x,y,z],"color":"#RRGGBB","material":"metal|matte|glass|emissive","detail":"short part label"}]}. Use 8 to 14 parts for detail. Coordinates and dimensions are in metres; keep each size between 0.08 and 12, positions within -10..10, and total model within roughly 20 units. Build recognisable silhouettes, layered structures, supports, joints, panels and small details. Avoid floating parts; orient objects coherently. Cylinders and cones have their long axis along Y. Torus is a ring in XY plane. Do not include code, URLs, external assets or markdown.';

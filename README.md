@@ -287,6 +287,8 @@ Run the relevant test scripts from the repository root:
 
 ```bash
 node tests/engineering.js     # physics, constraints, competition ceiling (59 checks)
+node tests/engineering-ref.js # reference cases, mass conservation, report verdicts (also shown in the app under Validation)
+node tests/model-api.js       # /api/model validation, sanitising and rate limit, mocked upstream
 node tests/workshop.js        # workshop model, stability and mesh (70 checks)
 node tests/rocketimg.js       # reads a rocket drawing back into a design
 node tests/agent-core.js      # agent tools and kernel, no network

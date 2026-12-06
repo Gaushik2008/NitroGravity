@@ -185,7 +185,7 @@ function evalBuild(b){
  cost+=(b.crew-4)*30000;
  const W=WORLDS[b.world||'earth'];const twr=thrust/(mass*W.g);const loadG=thrust/(mass*G0);
  const days=hours*(1+.04*(types-1))/(b.crew*8);
- /* Liftoff load factor, quoted in standard g (9.81 m/s^2) the way structural limits are, so it is
+ /* Liftoff load factor, quoted in standard g (9.80665 m/s^2) the way structural limits are, so it is
     comparable across worlds even though TWR uses the local gravity of the launch body. */
  const limit=COMPETITION.structG*MATS[b.mat].s;
  const E=1e-9; const budget=b.budget||DEFAULT_BUDGET;

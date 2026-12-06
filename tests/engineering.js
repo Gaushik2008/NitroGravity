@@ -3,7 +3,7 @@
    the simulator against it. No network. Run: node tests/engineering.js
    These are simplified-ascent checks, not flight certification. */
 const s = require('../src/sim.js');
-const G0 = 9.81, DT = 0.05;
+const G0 = 9.80665, DT = 0.05; // standard gravity, written out here on purpose so the test does not borrow the simulator's own constant
 let pass = 0, fail = 0;
 function near(name, actual, expected, tol, unit) {
   const d = Math.abs(actual - expected);
@@ -15,10 +15,10 @@ function round(v) { return Math.round(v * 1e6) / 1e6; }
 function mk(counts, mat, crew, world, budget) { return { counts: counts || {}, mat: mat || 'al-standard', crew: crew == null ? 4 : crew, world: world || 'earth', budget: budget || s.DEFAULT_BUDGET, comp: { al: 60, steel: 0, ti: 20, cf: 20, cer: 0 } }; }
 
 /* ---------- 1. TWR, using an independent hand calculation ---------- */
-// Example B: core 30 kN + one SRB 15 kN = 45 kN; mass 2,900 kg on Earth (9.81 m/s^2).
+// Example B: core 30 kN + one SRB 15 kN = 45 kN; mass 2,900 kg on Earth (9.80665 m/s^2).
 const dB = s.evalBuild(s.EXAMPLES.B);
-const twrHand = 45000 / (2900 * 9.81);
-near('TWR (hand: 45000 N / (2900 kg * 9.81))', dB.twr, twrHand, 1e-9, '');
+const twrHand = 45000 / (2900 * 9.80665);
+near('TWR (hand: 45000 N / (2900 kg * 9.80665))', dB.twr, twrHand, 1e-9, '');
 near('mass (hand)', dB.mass, 2900, 1e-9, ' kg');
 near('cost (hand: 250k+120k+90k+70k+60k)', dB.cost, 590000, 1e-9, ' $');
 near('net power (hand: +3 -0.5 -1 kW)', dB.power, 1.5, 1e-9, ' kW');
@@ -59,8 +59,8 @@ ok('ideal dv <= best-Isp rocket-equation bound', dvB <= bestCase + 1, 'dv ' + dv
   s.stepFlight(f); // one DT step
   const coreDrop = core0 - f.core.prop;
   const bDrop = b0 - f.boosters[0].prop;
-  near('core mass flow after one step (30000/(360*9.81)*dt)', coreDrop, 30000 / (360 * G0) * DT, 1e-6, ' kg');
-  near('SRB mass flow after one step (15000/(270*9.81)*dt)', bDrop, 15000 / (270 * G0) * DT, 1e-6, ' kg');
+  near('core mass flow after one step (30000/(360*9.80665)*dt)', coreDrop, 30000 / (360 * G0) * DT, 1e-6, ' kg');
+  near('SRB mass flow after one step (15000/(270*9.80665)*dt)', bDrop, 15000 / (270 * G0) * DT, 1e-6, ' kg');
 }
 
 /* ---------- 6. Fuel depletion: no thrust once propellant is gone ---------- */
@@ -137,8 +137,8 @@ ok('ideal dv <= best-Isp rocket-equation bound', dvB <= bestCase + 1, 'dv ' + dv
   ok('a failing gate names a correction', /kN more thrust|kg less liftoff mass/.test(gt.fix), gt.fix);
   // The correction must actually clear the gate when applied to the same vehicle.
   const kn = /(\d+) kN more thrust/.exec(gt.fix), kgOut = /(\d+) kg less liftoff mass/.exec(gt.fix);
-  if (kn) ok('suggested thrust really clears TWR', (da.thrust + (+kn[1]) * 1000) / (da.mass * 9.81) >= 1.2 - 1e-9);
-  else ok('suggested mass cut really clears TWR', da.mass - (+kgOut[1]) <= da.thrust / (1.2 * 9.81) + 1e-9, kgOut && kgOut[1] + ' kg');
+  if (kn) ok('suggested thrust really clears TWR', (da.thrust + (+kn[1]) * 1000) / (da.mass * 9.80665) >= 1.2 - 1e-9);
+  else ok('suggested mass cut really clears TWR', da.mass - (+kgOut[1]) <= da.thrust / (1.2 * 9.80665) + 1e-9, kgOut && kgOut[1] + ' kg');
 
   // Status must agree with the gates the flight uses, or the UI would contradict the debrief.
   const gatesA = s.evalBuild(s.EXAMPLES.A).gates;
@@ -179,7 +179,7 @@ ok('ideal dv <= best-Isp rocket-equation bound', dvB <= bestCase + 1, 'dv ' + dv
   const m0 = s.evalBuild(s.EXAMPLES.B).mass;
   const mdot = 30000 / (360 * G0) + 15000 / (270 * G0);
   s.stepFlight(f);
-  near('first-step acceleration = thrust/mass - g', f.a, 45000 / (m0 - mdot * DT) - 9.81 * Math.pow(6371000 / (6371000 + f.y), 2), 1e-6, ' m/s^2');
+  near('first-step acceleration = thrust/mass - g', f.a, 45000 / (m0 - mdot * DT) - 9.80665 * Math.pow(6371000 / (6371000 + f.y), 2), 1e-6, ' m/s^2');
   // Second step: dynamic pressure must match 0.5*rho*v^2 with the exponential atmosphere.
   s.stepFlight(f);
   const rho = 1.225 * Math.exp(-f.y / 8500);
@@ -191,7 +191,7 @@ ok('ideal dv <= best-Isp rocket-equation bound', dvB <= bestCase + 1, 'dv ' + dv
   // Gravity at altitude must fall, never stay at the surface value.
   const high = s.newFlight(s.EXAMPLES.B);
   for (let i = 0; i < 40; i++) s.stepFlight(high);
-  ok('gravity weakens with altitude', 9.81 * Math.pow(6371000 / (6371000 + high.y), 2) < 9.81);
+  ok('gravity weakens with altitude', 9.80665 * Math.pow(6371000 / (6371000 + high.y), 2) < 9.80665);
 }
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
