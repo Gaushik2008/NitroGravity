@@ -39,15 +39,19 @@ The project combines a 3D engineering interface, a deterministic physics engine,
 ## Visual workflow
 
 ```mermaid
-flowchart LR
-    A["Mission brief"] --> B["Configure vehicle"]
-    B --> C["Engineering checks"]
-    C --> D{"Launch gates pass?"}
-    D -- "No" --> E["Review margins & fix design"]
+flowchart TB
+    A["01 · Define mission"] --> B["02 · Build rocket"]
+    B --> C["03 · Validate engineering"]
+    C --> D{"Gates passed?"}
+    D -- "Not yet" --> E["Adjust the design"]
     E --> B
-    D -- "Yes" --> F["Assemble on 3D pad"]
-    F --> G["Run flight simulation"]
-    G --> H["Telemetry & debrief"]
+    D -- "Ready" --> F["04 · Assemble & launch"]
+    F --> G["05 · Review flight data"]
+
+    classDef step fill:#111923,stroke:#74d9ff,color:#f4f7fb,stroke-width:1px
+    classDef decision fill:#24170f,stroke:#ff6a2b,color:#fff,stroke-width:1px
+    class A,B,C,F,G step
+    class D decision
 ```
 
 ## Mission Control AI pipeline
@@ -55,20 +59,24 @@ flowchart LR
 The optional agent workflow uses tools that connect planning to the actual simulator. The agent is not allowed to declare mission success merely because it generated a plausible answer.
 
 ```mermaid
-flowchart TD
-    A["Natural-language mission brief"] --> B["Research mission"]
-    B --> C["Olostep evidence"]
-    C --> D["Nemotron planning"]
-    D --> E["Engineering tools"]
-    E --> F{"All launch gates pass?"}
-    F -- "No" --> G["Suggest fixes / revise design"]
-    G --> E
-    F -- "Yes" --> H["Apply design to 3D pad"]
-    H --> I["Launch in simulator"]
-    I --> J["Verify completed flight"]
-    J --> K["Flight report + source links"]
-    L["No LLM configured"] -.-> M["Deterministic local solver"]
-    M --> E
+flowchart TB
+    A["MISSION INPUT"] --> B["RESEARCH"]
+    B --> C["PLAN"]
+    C --> D["ENGINEERING VALIDATION"]
+    D --> E{"Gates pass?"}
+    E -- "No" --> F["Revise design"]
+    F --> D
+    E -- "Yes" --> G["APPLY TO WORKSHOP"]
+    G --> H["SIMULATE FLIGHT"]
+    H --> I["VERIFY RESULT"]
+    I --> J["DEBRIEF & SOURCES"]
+
+    K["Offline fallback"] -.-> D
+
+    classDef stage fill:#111923,stroke:#74d9ff,color:#f4f7fb,stroke-width:1px
+    classDef gate fill:#24170f,stroke:#ff6a2b,color:#fff,stroke-width:1px
+    class A,B,C,D,G,H,I,J,K stage
+    class E gate
 ```
 
 The agent kernel enforces stage order. Design application is separate from launch; launch is gated by the simulator; and a final mission report is accepted only after a completed flight result is returned. When live research is unavailable, the report must identify that limitation.
