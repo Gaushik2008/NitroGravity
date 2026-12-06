@@ -3235,20 +3235,22 @@ const RocketImg=(function(){
   const rho=(R*R+L*L)/(2*R),z=L*u;return (Math.sqrt(Math.max(0,rho*rho-(L-z)*(L-z)))+R-rho)/R;
  }
  function classifyNose(samples,R,L){ // samples: [[u, r/R]]
-  let best='ogive',be=1e9;
-  for(const sh of ['ogive','cone','parabola','blunt']){let e=0;for(const q of samples){const d=noseCurve(sh,q[0],R,L)-q[1];e+=d*d;}
-   if(e<be){be=e;best=sh;}}
+  const err={};for(const sh of ['ogive','cone','parabola','blunt']){let e=0;for(const q of samples){const d=noseCurve(sh,q[0],R,L)-q[1];e+=d*d;}err[sh]=e;}
+  // ogive is the usual nose; another profile has to fit clearly better to replace it
+  let best='ogive';for(const sh of ['cone','parabola','blunt'])if(err[sh]<err[best]*.6)best=sh;
   return best;
  }
 
- function analyze(img){
+ function analyze(img,opts){
   if(!img||!img.w||!img.h||!img.data)return {ok:false,reason:'The image could not be read.'};
   const {W,H,g}=toGray(img),thr=otsu(g);
   // dark pixels, thickened by one pixel so hairline gaps at joints cannot leak
   const d0=new Uint8Array(W*H);for(let i=0;i<W*H;i++)d0[i]=g[i]<thr?1:0;
-  const dark=new Uint8Array(d0);
-  for(let y=0;y<H;y++)for(let x=0;x<W;x++){const i=y*W+x;if(d0[i])continue;
-   if((x>0&&d0[i-1])||(x<W-1&&d0[i+1])||(y>0&&d0[i-W])||(y<H-1&&d0[i+W]))dark[i]=1;}
+  let dark=new Uint8Array(d0);
+  const GROW=1;
+  for(let pass=0;pass<GROW;pass++){const src=new Uint8Array(dark);
+   for(let y=0;y<H;y++)for(let x=0;x<W;x++){const i=y*W+x;if(src[i])continue;
+    if((x>0&&src[i-1])||(x<W-1&&src[i+1])||(y>0&&src[i-W])||(y<H-1&&src[i+W]))dark[i]=1;}}
   let inkN=0;for(let i=0;i<W*H;i++)inkN+=d0[i];
   if(inkN<W*H*.002)return {ok:false,reason:'The image looks empty. Use a side view of the rocket drawn with dark lines on a light background.'};
   const L=label(dark,W,H),all=L.comps;
@@ -3260,21 +3262,45 @@ const RocketImg=(function(){
   const cands=enclosed.filter(c=>!circular(c));
   if(!cands.length)return {ok:false,reason:'Only round shapes were found. Provide a side view of the rocket.'};
   // seed: the largest elongated region, normally a body tube
-  const long=cands.filter(c=>c.w/c.h>=1.8),pool=long.length?long:cands;
-  const seed=pool.reduce((a,c)=>c.area>a.area?c:a,pool[0]);
+  /* Drawing sheets show several views (a tilted 3D view, side, bottom, end-on). Only a flat side view has a body tube that
+     fills its bounding box, a tilted view does not. Prefer those, biggest first. A click on the preview overrides the choice. */
+  const fillOf=c=>c.area/(c.w*c.h);
+  let seed=null;
+  if(opts&&opts.at){const px=Math.round(opts.at[0]),py=Math.round(opts.at[1]);
+   for(let r=0;r<=8&&!seed;r+=2)for(let dy=-r;dy<=r&&!seed;dy+=2)for(let dx=-r;dx<=r&&!seed;dx+=2){const x=px+dx,y=py+dy;if(x<0||y<0||x>=W||y>=H)continue;const l=L.lab[y*W+x];if(l>=0&&cands.some(c=>c.id===l))seed=all[l];}
+   if(!seed)return {ok:false,reason:'Nothing enclosed was found where you clicked. Click inside the rocket body of the side view.'};}
+  if(!seed){
+   const flat=cands.filter(c=>c.w/c.h>=3.5&&fillOf(c)>=.55),long=cands.filter(c=>c.w/c.h>=1.8);
+   const pool=flat.length?flat:long.length?long:cands;
+   seed=pool.reduce((a,c)=>c.area>a.area?c:a,pool[0]);}
   // grow the view: regions touching the seed, or touching regions already in
   const g0=Math.max(5,Math.round(W*.006)),view=[seed],seen=new Set([seed.id]);
   for(let i=0;i<view.length;i++)for(const c of cands){if(seen.has(c.id))continue;if(gap(view[i],c)<=g0){seen.add(c.id);view.push(c);}}
-  const axis=(seed.miny+seed.maxy)/2,Rpx=seed.h/2+1.5;
+  const axis=(seed.miny+seed.maxy)/2,Rpx=seed.h/2+GROW+.5;
   const crosses=c=>c.miny<=axis+1&&c.maxy>=axis-1&&c.h>=seed.h*.5;
   const bodyC=view.filter(crosses),finC=view.filter(c=>!crosses(c));
   if(!bodyC.length)return {ok:false,reason:'No body tube was found.'};
   const bset=new Set(bodyC.map(c=>c.id));
-  const x0=Math.min.apply(null,bodyC.map(c=>c.minx)),x1=Math.max.apply(null,bodyC.map(c=>c.maxx));
+  let x0=Math.min.apply(null,bodyC.map(c=>c.minx)),x1=Math.max.apply(null,bodyC.map(c=>c.maxx));
+  /* A drawn nose tip often does not close (the two outline strokes meet at a point), so the nose is not an enclosed region.
+     Measure the outline itself beyond each end of the body: the spread of dark pixels near the axis, smoothed. */
+  const bandLo=Math.max(0,Math.round(axis-Rpx*1.15)),bandHi=Math.min(H-1,Math.round(axis+Rpx*1.15));
+  const outline=(x)=>{let top=-1,bot=-1;for(let y=bandLo;y<=bandHi;y++)if(dark[y*W+x]){if(top<0)top=y;bot=y;}return top<0?0:(bot-top+1)/2;};
+  const reach=(from,step)=>{const ex=[];let x=from,low=0;while(x>=0&&x<W&&ex.length<Rpx*14){const e=outline(x);ex.push(e);if(e<2.5){if(++low>=3)break;}else low=0;x+=step;}
+   const sm=ex.map((_,i)=>{const w=ex.slice(Math.max(0,i-3),i+4).sort((a,b)=>a-b);return w[w.length>>1];});
+   let k=sm.length;while(k>0&&sm[k-1]<2.5)k--;return sm.slice(0,k);};
+  const extR=reach(x1+1,1),extL=reach(x0-1,-1);
+  // Only a tapering continuation counts (narrower than the body and not a stray extension line).
+  const taper=a=>a.length>=Rpx*.4&&a[0]<=Rpx*1.3&&a[a.length-1]<a[0]*.7;
+  let useR=taper(extR),useL=taper(extL);if(useR&&useL){if(extR.length>=extL.length)useL=false;else useR=false;}   // the nose is the longer taper, not the nozzle
+  const xa=useL?x0-extL.length:x0,xb=useR?x1+extR.length:x1;
   // radius profile of the body (half the height of the body regions in each column)
-  const prof=new Float32Array(x1-x0+1);
+  const prof=new Float32Array(xb-xa+1);
   for(let x=x0;x<=x1;x++){let top=H,bot=-1;for(let y=0;y<H;y++){const l=lab(L,x,y,W);if(l>=0&&bset.has(l)){if(y<top)top=y;if(y>bot)bot=y;}}
-   prof[x-x0]=bot>=top?(bot-top+1)/2+1.5:0;}
+   prof[x-xa]=bot>=top?(bot-top+1)/2+GROW+.5:0;}
+  if(useR)extR.forEach((e,i)=>{prof[x1+1+i-xa]=e+GROW;});
+  if(useL)extL.forEach((e,i)=>{prof[x0-1-i-xa]=e+GROW;});
+  const jx0=x0,jx1=x1;x0=xa;x1=xb;
   const n=prof.length,avg=(a,b)=>{let s=0,k=0;for(let i=Math.max(0,a);i<Math.min(n,b);i++){s+=prof[i];k++;}return k?s/k:0;};
   const noseRight=avg(n-Math.ceil(n*.08),n)<avg(0,Math.ceil(n*.08));
   // s runs from the tail (0) to the nose tip, in pixels
@@ -3291,6 +3317,8 @@ const RocketImg=(function(){
   // approaches the full radius, so the radius test alone cuts it short)
   const tipC=bodyC.map(c=>{const r=toS0(c.minx,c.maxx);return {a:r[0],b:r[1]};}).reduce((q,c)=>(!q||c.b>q.b?c:q),null);
   if(tipC&&tipC.a>sTail+Ltot*.1&&tipC.b-tipC.a<Ltot*.4&&tipC.a<sNose)sNose=tipC.a;
+  // a nose measured from the open outline starts exactly where the closed body regions end
+  if(useR||useL){const jS=noseRight?(useR?jx1-x0:-1):(useL?Ltot-1-(jx0-x0):-1);if(jS>sTail+Ltot*.05&&jS<Ltot*.95)sNose=jS;}
   const noseL=Ltot-1-sNose;
   if(noseL<Ltot*.03)return {ok:false,reason:'No tapered nose was found at either end of the body.'};
   const samples=[];for(let k=1;k<=12;k++){const u=k/13;samples.push([u,Math.min(1.05,rAt(Ltot-1-u*noseL)/R)]);}
@@ -3389,7 +3417,8 @@ if(typeof module!=='undefined')module.exports=RocketImg;
  const fmt=(n,d)=>Number(n).toLocaleString('en-US',{maximumFractionDigits:d==null?0:d,minimumFractionDigits:d==null?0:d});
 
  /* ---------- analysis + panels ---------- */
- function refresh(full){A=WS.analyze(D);M=WS.mesh(D);save();panels(full);fitCam(false);draw();}
+ function refresh(full){A=WS.analyze(D);M=WS.mesh(D);save();panels(full);if(Math.abs(A.height-(cam.fh||0))>.01){fitCam(true);cam.fh=A.height;}else fitCam(false);draw();}
+ if(window.ResizeObserver)new ResizeObserver(()=>{size();if(A)draw();}).observe(cv);
  function fitCam(force){const h=Math.max(2,A.height);if(force||!cam.set){cam.ty=h/2;cam.dist=Math.max(6,h*1.9);cam.set=1;}}
  function panels(full){
   const L=$('#wsList');
@@ -3457,7 +3486,7 @@ if(typeof module!=='undefined')module.exports=RocketImg;
 
  /* Import a drawing or silhouette of a rocket (side view) and build the matching parts. See rocketimg.js. */
  let IMG=null;const imsg=(t,bad)=>{const m=$('#wsImgMsg');m.textContent=t||'';m.classList.toggle('bad',!!bad);};
- const cancelImg=()=>{IMG=null;$('#wsImgPan').hidden=true;};
+ const cancelImg=()=>{IMG=null;SRC=null;$('#wsImgPan').hidden=true;};
  $('#wsImg').addEventListener('change',e=>{const f=e.target.files[0];e.target.value='';if(!f)return;cancelImg();imsg('Reading the image...');
   const url=URL.createObjectURL(f),im=new Image();
   im.onerror=()=>{URL.revokeObjectURL(url);imsg('That file is not an image this browser can read.',true);};
@@ -3465,19 +3494,23 @@ if(typeof module!=='undefined')module.exports=RocketImg;
    const sc=Math.min(1,1400/Math.max(im.naturalWidth,im.naturalHeight)),c=document.createElement('canvas');c.width=Math.max(1,Math.round(im.naturalWidth*sc));c.height=Math.max(1,Math.round(im.naturalHeight*sc));
    const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(im,0,0,c.width,c.height);
    let id;try{id=x.getImageData(0,0,c.width,c.height);}catch(err){imsg('The browser would not let this image be read.',true);return;}
-   const a=RocketImg.analyze({w:id.width,h:id.height,data:id.data});
-   if(!a.ok){imsg(a.reason,true);return;}
-   IMG=a;imsg(a.note||'Check the detected regions, set the real length, then build.',!!a.note);
-   // preview: the drawing, body regions in blue, fins in orange, cropped to what was found
-   let x0=a.w,y0=a.h,x1=0,y1=0;for(let i=0;i<a.w*a.h;i++)if(a.mask[i]){const px=i%a.w,py=(i-px)/a.w;if(px<x0)x0=px;if(px>x1)x1=px;if(py<y0)y0=py;if(py>y1)y1=py;}
-   x0=Math.max(0,x0-12);y0=Math.max(0,y0-12);x1=Math.min(a.w-1,x1+12);y1=Math.min(a.h-1,y1+12);
-   const pc=$('#wsImgCv');pc.width=x1-x0+1;pc.height=y1-y0+1;const px=pc.getContext('2d'),pd=px.createImageData(pc.width,pc.height);
-   for(let yy=0;yy<pc.height;yy++)for(let xx=0;xx<pc.width;xx++){const i=(y0+yy)*a.w+x0+xx,gv=a.gray[i],m=a.mask[i],o=(yy*pc.width+xx)*4;
-    pd.data[o]=m===1?gv*.5:m===2?255:gv;pd.data[o+1]=m===1?gv*.5+110:m===2?gv*.5+95:gv;pd.data[o+2]=m===1?255:m===2?70:gv;pd.data[o+3]=255;}
-   px.putImageData(pd,0,0);
-   const f2=a.fin;$('#wsImgSum').innerHTML='Nose: <b>'+WS.SHAPES[a.shape].lab.toLowerCase()+'</b>. Body sections: <b>'+a.sections.length+'</b>'+(a.sections.length>1?' (the top one becomes a payload section, the rest propellant tanks)':'')+'. Fins: <b>'+(f2?'found':'none')+'</b>. An engine is added at the tail.';
-   $('#wsImgLen').value=RocketImg.defaultLength(a);$('#wsImgPan').hidden=false;};
+   SRC={w:id.width,h:id.height,data:id.data};showImg(RocketImg.analyze(SRC),true);};
   im.src=url;});
+
+ /* Show the whole drawing with the detected rocket tinted (body blue, fins orange). Clicking another view re-reads from there. */
+ let SRC=null;
+ function showImg(a,first){
+  if(!a.ok){imsg(a.reason,true);if(!first)return;return;}
+  IMG=a;imsg(a.note||'Check the tinted view is the side of the rocket. If not, click the side view in the picture.',!!a.note);
+  const pc=$('#wsImgCv');pc.width=a.w;pc.height=a.h;const px=pc.getContext('2d'),pd=px.createImageData(a.w,a.h);
+  for(let i=0;i<a.w*a.h;i++){const gv=a.gray[i],m=a.mask[i],o=i*4;
+   pd.data[o]=m===1?gv*.5:m===2?255:gv;pd.data[o+1]=m===1?gv*.5+110:m===2?gv*.5+95:gv;pd.data[o+2]=m===1?255:m===2?70:gv;pd.data[o+3]=255;}
+  px.putImageData(pd,0,0);pc.style.cursor='crosshair';pc.style.width='100%';pc.style.height='auto';
+  const f2=a.fin;$('#wsImgSum').innerHTML='Nose: <b>'+WS.SHAPES[a.shape].lab.toLowerCase()+'</b>. Body sections: <b>'+a.sections.length+'</b>'+(a.sections.length>1?' (the top one becomes a payload section, the rest propellant tanks)':'')+'. Fins: <b>'+(f2?'found':'none')+'</b>. An engine is added at the tail.';
+  $('#wsImgLen').value=RocketImg.defaultLength(a);$('#wsImgPan').hidden=false;}
+ $('#wsImgCv').addEventListener('click',e=>{if(!SRC||!IMG)return;const r=e.currentTarget.getBoundingClientRect();
+  const at=[(e.clientX-r.left)*IMG.w/r.width,(e.clientY-r.top)*IMG.h/r.height];const a=RocketImg.analyze(SRC,{at:at});
+  if(!a.ok){imsg(a.reason,true);return;}showImg(a);});
  $('#wsImgCancel').addEventListener('click',()=>{cancelImg();imsg('');});
  $('#wsImgBuild').addEventListener('click',()=>{if(!IMG)return;const len=Math.min(40,Math.max(1,parseFloat($('#wsImgLen').value)||RocketImg.defaultLength(IMG)));
   commit('Before image import',true);push();D=RocketImg.toDesign(IMG,WS,len);sel=null;cam.set=0;refresh(true);fitCam(true);draw();

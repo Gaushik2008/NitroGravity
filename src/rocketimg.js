@@ -56,20 +56,22 @@ const RocketImg=(function(){
   const rho=(R*R+L*L)/(2*R),z=L*u;return (Math.sqrt(Math.max(0,rho*rho-(L-z)*(L-z)))+R-rho)/R;
  }
  function classifyNose(samples,R,L){ // samples: [[u, r/R]]
-  let best='ogive',be=1e9;
-  for(const sh of ['ogive','cone','parabola','blunt']){let e=0;for(const q of samples){const d=noseCurve(sh,q[0],R,L)-q[1];e+=d*d;}
-   if(e<be){be=e;best=sh;}}
+  const err={};for(const sh of ['ogive','cone','parabola','blunt']){let e=0;for(const q of samples){const d=noseCurve(sh,q[0],R,L)-q[1];e+=d*d;}err[sh]=e;}
+  // ogive is the usual nose; another profile has to fit clearly better to replace it
+  let best='ogive';for(const sh of ['cone','parabola','blunt'])if(err[sh]<err[best]*.6)best=sh;
   return best;
  }
 
- function analyze(img){
+ function analyze(img,opts){
   if(!img||!img.w||!img.h||!img.data)return {ok:false,reason:'The image could not be read.'};
   const {W,H,g}=toGray(img),thr=otsu(g);
   // dark pixels, thickened by one pixel so hairline gaps at joints cannot leak
   const d0=new Uint8Array(W*H);for(let i=0;i<W*H;i++)d0[i]=g[i]<thr?1:0;
-  const dark=new Uint8Array(d0);
-  for(let y=0;y<H;y++)for(let x=0;x<W;x++){const i=y*W+x;if(d0[i])continue;
-   if((x>0&&d0[i-1])||(x<W-1&&d0[i+1])||(y>0&&d0[i-W])||(y<H-1&&d0[i+W]))dark[i]=1;}
+  let dark=new Uint8Array(d0);
+  const GROW=1;
+  for(let pass=0;pass<GROW;pass++){const src=new Uint8Array(dark);
+   for(let y=0;y<H;y++)for(let x=0;x<W;x++){const i=y*W+x;if(src[i])continue;
+    if((x>0&&src[i-1])||(x<W-1&&src[i+1])||(y>0&&src[i-W])||(y<H-1&&src[i+W]))dark[i]=1;}}
   let inkN=0;for(let i=0;i<W*H;i++)inkN+=d0[i];
   if(inkN<W*H*.002)return {ok:false,reason:'The image looks empty. Use a side view of the rocket drawn with dark lines on a light background.'};
   const L=label(dark,W,H),all=L.comps;
@@ -81,21 +83,45 @@ const RocketImg=(function(){
   const cands=enclosed.filter(c=>!circular(c));
   if(!cands.length)return {ok:false,reason:'Only round shapes were found. Provide a side view of the rocket.'};
   // seed: the largest elongated region, normally a body tube
-  const long=cands.filter(c=>c.w/c.h>=1.8),pool=long.length?long:cands;
-  const seed=pool.reduce((a,c)=>c.area>a.area?c:a,pool[0]);
+  /* Drawing sheets show several views (a tilted 3D view, side, bottom, end-on). Only a flat side view has a body tube that
+     fills its bounding box, a tilted view does not. Prefer those, biggest first. A click on the preview overrides the choice. */
+  const fillOf=c=>c.area/(c.w*c.h);
+  let seed=null;
+  if(opts&&opts.at){const px=Math.round(opts.at[0]),py=Math.round(opts.at[1]);
+   for(let r=0;r<=8&&!seed;r+=2)for(let dy=-r;dy<=r&&!seed;dy+=2)for(let dx=-r;dx<=r&&!seed;dx+=2){const x=px+dx,y=py+dy;if(x<0||y<0||x>=W||y>=H)continue;const l=L.lab[y*W+x];if(l>=0&&cands.some(c=>c.id===l))seed=all[l];}
+   if(!seed)return {ok:false,reason:'Nothing enclosed was found where you clicked. Click inside the rocket body of the side view.'};}
+  if(!seed){
+   const flat=cands.filter(c=>c.w/c.h>=3.5&&fillOf(c)>=.55),long=cands.filter(c=>c.w/c.h>=1.8);
+   const pool=flat.length?flat:long.length?long:cands;
+   seed=pool.reduce((a,c)=>c.area>a.area?c:a,pool[0]);}
   // grow the view: regions touching the seed, or touching regions already in
   const g0=Math.max(5,Math.round(W*.006)),view=[seed],seen=new Set([seed.id]);
   for(let i=0;i<view.length;i++)for(const c of cands){if(seen.has(c.id))continue;if(gap(view[i],c)<=g0){seen.add(c.id);view.push(c);}}
-  const axis=(seed.miny+seed.maxy)/2,Rpx=seed.h/2+1.5;
+  const axis=(seed.miny+seed.maxy)/2,Rpx=seed.h/2+GROW+.5;
   const crosses=c=>c.miny<=axis+1&&c.maxy>=axis-1&&c.h>=seed.h*.5;
   const bodyC=view.filter(crosses),finC=view.filter(c=>!crosses(c));
   if(!bodyC.length)return {ok:false,reason:'No body tube was found.'};
   const bset=new Set(bodyC.map(c=>c.id));
-  const x0=Math.min.apply(null,bodyC.map(c=>c.minx)),x1=Math.max.apply(null,bodyC.map(c=>c.maxx));
+  let x0=Math.min.apply(null,bodyC.map(c=>c.minx)),x1=Math.max.apply(null,bodyC.map(c=>c.maxx));
+  /* A drawn nose tip often does not close (the two outline strokes meet at a point), so the nose is not an enclosed region.
+     Measure the outline itself beyond each end of the body: the spread of dark pixels near the axis, smoothed. */
+  const bandLo=Math.max(0,Math.round(axis-Rpx*1.15)),bandHi=Math.min(H-1,Math.round(axis+Rpx*1.15));
+  const outline=(x)=>{let top=-1,bot=-1;for(let y=bandLo;y<=bandHi;y++)if(dark[y*W+x]){if(top<0)top=y;bot=y;}return top<0?0:(bot-top+1)/2;};
+  const reach=(from,step)=>{const ex=[];let x=from,low=0;while(x>=0&&x<W&&ex.length<Rpx*14){const e=outline(x);ex.push(e);if(e<2.5){if(++low>=3)break;}else low=0;x+=step;}
+   const sm=ex.map((_,i)=>{const w=ex.slice(Math.max(0,i-3),i+4).sort((a,b)=>a-b);return w[w.length>>1];});
+   let k=sm.length;while(k>0&&sm[k-1]<2.5)k--;return sm.slice(0,k);};
+  const extR=reach(x1+1,1),extL=reach(x0-1,-1);
+  // Only a tapering continuation counts (narrower than the body and not a stray extension line).
+  const taper=a=>a.length>=Rpx*.4&&a[0]<=Rpx*1.3&&a[a.length-1]<a[0]*.7;
+  let useR=taper(extR),useL=taper(extL);if(useR&&useL){if(extR.length>=extL.length)useL=false;else useR=false;}   // the nose is the longer taper, not the nozzle
+  const xa=useL?x0-extL.length:x0,xb=useR?x1+extR.length:x1;
   // radius profile of the body (half the height of the body regions in each column)
-  const prof=new Float32Array(x1-x0+1);
+  const prof=new Float32Array(xb-xa+1);
   for(let x=x0;x<=x1;x++){let top=H,bot=-1;for(let y=0;y<H;y++){const l=lab(L,x,y,W);if(l>=0&&bset.has(l)){if(y<top)top=y;if(y>bot)bot=y;}}
-   prof[x-x0]=bot>=top?(bot-top+1)/2+1.5:0;}
+   prof[x-xa]=bot>=top?(bot-top+1)/2+GROW+.5:0;}
+  if(useR)extR.forEach((e,i)=>{prof[x1+1+i-xa]=e+GROW;});
+  if(useL)extL.forEach((e,i)=>{prof[x0-1-i-xa]=e+GROW;});
+  const jx0=x0,jx1=x1;x0=xa;x1=xb;
   const n=prof.length,avg=(a,b)=>{let s=0,k=0;for(let i=Math.max(0,a);i<Math.min(n,b);i++){s+=prof[i];k++;}return k?s/k:0;};
   const noseRight=avg(n-Math.ceil(n*.08),n)<avg(0,Math.ceil(n*.08));
   // s runs from the tail (0) to the nose tip, in pixels
@@ -112,6 +138,8 @@ const RocketImg=(function(){
   // approaches the full radius, so the radius test alone cuts it short)
   const tipC=bodyC.map(c=>{const r=toS0(c.minx,c.maxx);return {a:r[0],b:r[1]};}).reduce((q,c)=>(!q||c.b>q.b?c:q),null);
   if(tipC&&tipC.a>sTail+Ltot*.1&&tipC.b-tipC.a<Ltot*.4&&tipC.a<sNose)sNose=tipC.a;
+  // a nose measured from the open outline starts exactly where the closed body regions end
+  if(useR||useL){const jS=noseRight?(useR?jx1-x0:-1):(useL?Ltot-1-(jx0-x0):-1);if(jS>sTail+Ltot*.05&&jS<Ltot*.95)sNose=jS;}
   const noseL=Ltot-1-sNose;
   if(noseL<Ltot*.03)return {ok:false,reason:'No tapered nose was found at either end of the body.'};
   const samples=[];for(let k=1;k<=12;k++){const u=k/13;samples.push([u,Math.min(1.05,rAt(Ltot-1-u*noseL)/R)]);}

@@ -28,7 +28,8 @@
  const fmt=(n,d)=>Number(n).toLocaleString('en-US',{maximumFractionDigits:d==null?0:d,minimumFractionDigits:d==null?0:d});
 
  /* ---------- analysis + panels ---------- */
- function refresh(full){A=WS.analyze(D);M=WS.mesh(D);save();panels(full);fitCam(false);draw();}
+ function refresh(full){A=WS.analyze(D);M=WS.mesh(D);save();panels(full);if(Math.abs(A.height-(cam.fh||0))>.01){fitCam(true);cam.fh=A.height;}else fitCam(false);draw();}
+ if(window.ResizeObserver)new ResizeObserver(()=>{size();if(A)draw();}).observe(cv);
  function fitCam(force){const h=Math.max(2,A.height);if(force||!cam.set){cam.ty=h/2;cam.dist=Math.max(6,h*1.9);cam.set=1;}}
  function panels(full){
   const L=$('#wsList');
@@ -96,7 +97,7 @@
 
  /* Import a drawing or silhouette of a rocket (side view) and build the matching parts. See rocketimg.js. */
  let IMG=null;const imsg=(t,bad)=>{const m=$('#wsImgMsg');m.textContent=t||'';m.classList.toggle('bad',!!bad);};
- const cancelImg=()=>{IMG=null;$('#wsImgPan').hidden=true;};
+ const cancelImg=()=>{IMG=null;SRC=null;$('#wsImgPan').hidden=true;};
  $('#wsImg').addEventListener('change',e=>{const f=e.target.files[0];e.target.value='';if(!f)return;cancelImg();imsg('Reading the image...');
   const url=URL.createObjectURL(f),im=new Image();
   im.onerror=()=>{URL.revokeObjectURL(url);imsg('That file is not an image this browser can read.',true);};
@@ -104,19 +105,23 @@
    const sc=Math.min(1,1400/Math.max(im.naturalWidth,im.naturalHeight)),c=document.createElement('canvas');c.width=Math.max(1,Math.round(im.naturalWidth*sc));c.height=Math.max(1,Math.round(im.naturalHeight*sc));
    const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(im,0,0,c.width,c.height);
    let id;try{id=x.getImageData(0,0,c.width,c.height);}catch(err){imsg('The browser would not let this image be read.',true);return;}
-   const a=RocketImg.analyze({w:id.width,h:id.height,data:id.data});
-   if(!a.ok){imsg(a.reason,true);return;}
-   IMG=a;imsg(a.note||'Check the detected regions, set the real length, then build.',!!a.note);
-   // preview: the drawing, body regions in blue, fins in orange, cropped to what was found
-   let x0=a.w,y0=a.h,x1=0,y1=0;for(let i=0;i<a.w*a.h;i++)if(a.mask[i]){const px=i%a.w,py=(i-px)/a.w;if(px<x0)x0=px;if(px>x1)x1=px;if(py<y0)y0=py;if(py>y1)y1=py;}
-   x0=Math.max(0,x0-12);y0=Math.max(0,y0-12);x1=Math.min(a.w-1,x1+12);y1=Math.min(a.h-1,y1+12);
-   const pc=$('#wsImgCv');pc.width=x1-x0+1;pc.height=y1-y0+1;const px=pc.getContext('2d'),pd=px.createImageData(pc.width,pc.height);
-   for(let yy=0;yy<pc.height;yy++)for(let xx=0;xx<pc.width;xx++){const i=(y0+yy)*a.w+x0+xx,gv=a.gray[i],m=a.mask[i],o=(yy*pc.width+xx)*4;
-    pd.data[o]=m===1?gv*.5:m===2?255:gv;pd.data[o+1]=m===1?gv*.5+110:m===2?gv*.5+95:gv;pd.data[o+2]=m===1?255:m===2?70:gv;pd.data[o+3]=255;}
-   px.putImageData(pd,0,0);
-   const f2=a.fin;$('#wsImgSum').innerHTML='Nose: <b>'+WS.SHAPES[a.shape].lab.toLowerCase()+'</b>. Body sections: <b>'+a.sections.length+'</b>'+(a.sections.length>1?' (the top one becomes a payload section, the rest propellant tanks)':'')+'. Fins: <b>'+(f2?'found':'none')+'</b>. An engine is added at the tail.';
-   $('#wsImgLen').value=RocketImg.defaultLength(a);$('#wsImgPan').hidden=false;};
+   SRC={w:id.width,h:id.height,data:id.data};showImg(RocketImg.analyze(SRC),true);};
   im.src=url;});
+
+ /* Show the whole drawing with the detected rocket tinted (body blue, fins orange). Clicking another view re-reads from there. */
+ let SRC=null;
+ function showImg(a,first){
+  if(!a.ok){imsg(a.reason,true);if(!first)return;return;}
+  IMG=a;imsg(a.note||'Check the tinted view is the side of the rocket. If not, click the side view in the picture.',!!a.note);
+  const pc=$('#wsImgCv');pc.width=a.w;pc.height=a.h;const px=pc.getContext('2d'),pd=px.createImageData(a.w,a.h);
+  for(let i=0;i<a.w*a.h;i++){const gv=a.gray[i],m=a.mask[i],o=i*4;
+   pd.data[o]=m===1?gv*.5:m===2?255:gv;pd.data[o+1]=m===1?gv*.5+110:m===2?gv*.5+95:gv;pd.data[o+2]=m===1?255:m===2?70:gv;pd.data[o+3]=255;}
+  px.putImageData(pd,0,0);pc.style.cursor='crosshair';pc.style.width='100%';pc.style.height='auto';
+  const f2=a.fin;$('#wsImgSum').innerHTML='Nose: <b>'+WS.SHAPES[a.shape].lab.toLowerCase()+'</b>. Body sections: <b>'+a.sections.length+'</b>'+(a.sections.length>1?' (the top one becomes a payload section, the rest propellant tanks)':'')+'. Fins: <b>'+(f2?'found':'none')+'</b>. An engine is added at the tail.';
+  $('#wsImgLen').value=RocketImg.defaultLength(a);$('#wsImgPan').hidden=false;}
+ $('#wsImgCv').addEventListener('click',e=>{if(!SRC||!IMG)return;const r=e.currentTarget.getBoundingClientRect();
+  const at=[(e.clientX-r.left)*IMG.w/r.width,(e.clientY-r.top)*IMG.h/r.height];const a=RocketImg.analyze(SRC,{at:at});
+  if(!a.ok){imsg(a.reason,true);return;}showImg(a);});
  $('#wsImgCancel').addEventListener('click',()=>{cancelImg();imsg('');});
  $('#wsImgBuild').addEventListener('click',()=>{if(!IMG)return;const len=Math.min(40,Math.max(1,parseFloat($('#wsImgLen').value)||RocketImg.defaultLength(IMG)));
   commit('Before image import',true);push();D=RocketImg.toDesign(IMG,WS,len);sel=null;cam.set=0;refresh(true);fitCam(true);draw();
