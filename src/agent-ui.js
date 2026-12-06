@@ -229,12 +229,10 @@
  function mount(){
   const ico='<svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 2l1.6 4.4L15 8l-4.4 1.6L9 14l-1.6-4.4L3 8l4.4-1.6z"/></svg>';
   const side=$('.sb-nav');
-  if(side){const b=el('button');b.id='nv-agent';b.dataset.ag='toggle';b.setAttribute('aria-pressed','false');b.title='Mission Control AI';
-   b.innerHTML=ico+'<span class="sb-lbl">AI agent</span>';side.appendChild(b);}
+  if(side){const b=el('button');b.id='nv-agent';b.dataset.ag='toggle';b.setAttribute('aria-pressed','false');b.title='Agent Build';
+   b.innerHTML=ico+'<span class="sb-lbl">Agent Build</span>';side.appendChild(b);}
   const mn=$('#mnav nav');
-  if(mn){const m=el('button',null,'AI');m.id='nv-agent-m';m.dataset.ag='toggle';m.setAttribute('aria-pressed','false');m.title='Mission Control AI';mn.insertBefore(m,mn.querySelector('.mute'));}
-  const row=$('.cta-row');
-  if(row){const c=el('button','cta ghost','Ask Mission Control AI');c.dataset.ag='open';row.appendChild(c);}
+  if(mn){const m=el('button',null,'Agent');m.id='nv-agent-m';m.dataset.ag='toggle';m.setAttribute('aria-pressed','false');m.title='Agent Build';mn.insertBefore(m,mn.querySelector('.mute'));}
   const ex=$('#ag-ex');
   EXAMPLES.forEach(t=>{const x=el('button',null,t);x.type='button';x.dataset.agEx=t;ex.appendChild(x);});
   meta();

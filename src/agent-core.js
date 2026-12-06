@@ -197,14 +197,27 @@
         if (!io.researchMission) return { error: 'Olostep research is unavailable in this environment. Continue using the simulator and disclose that no live research was performed.' };
         const key = query.toLowerCase().replace(/\s+/g, ' ');
         if (state.researchCache[key]) return Object.assign({}, state.researchCache[key], { cached: true });
+        /* One provider request per mission. The proxy already owns its bounded transient retry;
+           model retries with slightly reworded queries must not burn the remaining run budget. */
+        if (state.researched) return { error: 'research_attempt_limit', provider: 'Olostep', links: [], note: 'Live research was already attempted for this mission. Continue with the simulator and disclose unavailable evidence.' };
+        state.researched = true; // advance the stage even when the provider times out or returns no sources
         state.researchRequests++;
-        const result = await io.researchMission(key && query);
-        state.researched = true;
-        if (result && result.links && result.links.length > 0) {
-          state.research.push({ query, links: result.links, search_id: result.search_id, timestamp: Date.now() });
+        let result;
+        try { result = await io.researchMission(query); }
+        catch (e) { result = { error: String(e && e.message || 'olostep_unavailable').slice(0, 120) }; }
+        if (result && result.error) {
+          return { error: String(result.error), provider: 'Olostep', links: [], note: 'Olostep did not provide live research evidence.' };
         }
-        state.researchCache[key] = result;
-        return result;
+        const links = Array.isArray(result && result.links)
+          ? result.links.filter(l => l && /^https?:\/\//i.test(String(l.url || '')))
+          : [];
+        if (!links.length) {
+          return { error: 'olostep_no_sources', provider: 'Olostep', links: [], note: 'Olostep returned no usable source URLs. Do not invent citations; continue with simulator-only evidence.' };
+        }
+        const accepted = Object.assign({}, result, { links });
+        state.research.push({ query, links, search_id: result.search_id, timestamp: Date.now() });
+        state.researchCache[key] = accepted;
+        return accepted;
       },
       async get_catalog() {
         state.catalogRead = true;
@@ -507,6 +520,22 @@
     }
   }
 
+  /* Strip model-invented citations and attach a provenance statement to every LLM report. */
+  function enforceResearchProvenance(text, tools) {
+    const urls = tools && typeof tools.researchUrls === 'function' ? tools.researchUrls() : [];
+    const allowed = Object.create(null);
+    urls.forEach(u => { allowed[u] = true; });
+    const cleaned = String(text || '').replace(/https?:\/\/[^\s<>"'\x60)\]]+/gi, raw => {
+      let url = raw, suffix = '';
+      while (/[.,;:!?]$/.test(url)) { suffix = url.slice(-1) + suffix; url = url.slice(0, -1); }
+      return allowed[url] ? url + suffix : '[unverified link removed]' + suffix;
+    });
+    const note = urls.length
+      ? 'Research provenance: live Olostep retrieval. Sources returned for this mission: ' + urls.slice(0, 5).join(' | ') + '. Simulator metrics and flight outcomes come from the simulator, not these web sources.'
+      : 'Research provenance: Olostep returned no usable sources for this mission. No live external research is available; external factual claims above are unverified. Simulator metrics and flight outcomes come from the simulator.';
+    return cleaned.trim() + '\n\n' + note;
+  }
+
   /* ---------- LLM agent loop ---------- */
   const PHASE_HINT = {
     plan: 'Call get_catalog once, then evaluate_design with your proposed design.',
@@ -649,6 +678,7 @@
       finalText = tools.failureReport(stopReason || 'the run ended before the mission was completed');
       stopReason = stopReason || 'incomplete';
     }
+    finalText = enforceResearchProvenance(finalText, tools);
     notePhase();
     const st = currentStats();
     say({ type: 'stats', stats: st });
@@ -783,5 +813,5 @@
     return { ok: true, engine: 'autopilot', launched: true, applied, verified: !!(fl && fl.verified) };
   }
 
-  return { STAGES, SYSTEM_PROMPT, normalizeDesign, designOf, metrics, searchDesigns, makeTools, runAgent, runAutopilot, parseBrief, cleanText, money, CAUSE, forModel, digest };
+  return { STAGES, SYSTEM_PROMPT, normalizeDesign, designOf, metrics, searchDesigns, makeTools, runAgent, runAutopilot, parseBrief, cleanText, money, CAUSE, forModel, digest, enforceResearchProvenance };
 });
