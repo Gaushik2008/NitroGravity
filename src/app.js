@@ -413,6 +413,13 @@ function chart(label,unit,key,col){
  const evs=fl.events.filter(x=>/separation|cutoff|jettison/.test(x.s)).map(x=>'<line class="ev" x1="'+X(x.t)+'" x2="'+X(x.t)+'" y1="'+t+'" y2="'+(H-b)+'"/>').join('');
  return '<svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="'+label+' over time, peak '+mv.toFixed(key==='alt'?0:0)+' '+unit+'"><line class="ax" x1="'+l+'" x2="'+l+'" y1="'+t+'" y2="'+(H-b)+'"/><line class="ax" x1="'+l+'" x2="'+(W-r)+'" y1="'+(H-b)+'" y2="'+(H-b)+'"/>'+evs+'<polyline class="ln" points="'+pts+'"/><circle cx="'+X(e.t)+'" cy="'+Y(e[key])+'" r="3"/><text x="4" y="'+(t+8)+'">'+Math.round(mv)+'</text><text x="4" y="'+(H-b)+'">0</text><text x="'+l+'" y="'+(H-5)+'">0 s</text><text x="'+(W-r)+'" y="'+(H-5)+'" text-anchor="end">'+Math.round(mt)+' s</text><text x="'+(l+6)+'" y="'+(t+8)+'">'+label+' ('+unit+')</text></svg>';
 }
+/* ---------- mission report export ---------- */
+function curReport(){return missionReport(build,fl,{name:mission.name,purpose:[mission.payload||mission.purp||'',mission.dest||''].filter(Boolean).join(' to '),samples:samples,generatedAt:new Date().toISOString()});}
+function exportReport(kind){
+ try{const r=curReport();
+  if(kind==='json'){const u=URL.createObjectURL(new Blob([JSON.stringify(r,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=u;a.download='nitrogravity-report-'+(mission.name||'mission').replace(/[^a-z0-9]+/gi,'-').toLowerCase()+'.json';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),2000);}
+  else{const u=URL.createObjectURL(new Blob([reportHTML(r)],{type:'text/html'}));const w=window.open(u,'_blank');if(!w)banner('Pop-up blocked: allow pop-ups to open the printable report');setTimeout(()=>URL.revokeObjectURL(u),60000);}
+ }catch(err){banner('Could not build the report: '+err.message);console.error(err);}}
 function showDeb(){
  const d=fl.d,o=fl.outcome,G=d.gates,eff=efficiency(d);const allOk=d.allPass&&o==='ORBIT';
  let head,cls,sub;
@@ -435,7 +442,7 @@ function showDeb(){
   +'<div class="grid2">'+gates+asc+'</div>'
   +(samples.length>2?'<div class="charts">'+chart('Altitude','km','alt')+chart('Velocity','m/s','v')+'</div>':'')
   +'<div><h3 style="font:600 12px var(--display);letter-spacing:.16em;text-transform:uppercase;color:var(--muted);margin:0 0 8px">'+(allOk?'Make it cheaper, faster or more efficient':'What to change')+'</h3><div class="list">'+fixes+'</div></div>'
-  +'<div class="row"><button class="btn pri" data-deb="rebuild">Rebuild this design</button><button class="btn" data-deb="replay">Launch again</button></div></div>';
+  +'<div class="row"><button class="btn pri" data-deb="rebuild">Rebuild this design</button><button class="btn" data-deb="replay">Launch again</button><button class=\"btn\" data-deb=\"rjson\">Download report (JSON)</button><button class=\"btn\" data-deb=\"rprint\">Open printable report</button></div></div>';
  el.hidden=false;el.scrollTop=0;const f=$('[data-deb=rebuild]',el);if(f)f.focus({preventScroll:true});announce(head);
 }
 /* ---------- engineering validation report ---------- */
@@ -508,6 +515,8 @@ document.addEventListener('click',e=>{
  if(t.dataset.apply!==undefined){const a=(window._adv||[])[+t.dataset.apply];if(a){backToBuild();setBuild(clone(a.b),null,a.label);}return;}
  if(t.dataset.deb==='rebuild'){backToBuild();return;}
  if(t.dataset.deb==='replay'){backToBuild();launch();return;}
+ if(t.dataset.deb==='rjson'){exportReport('json');return;}
+ if(t.dataset.deb==='rprint'){exportReport('print');return;}
  if(t.id==='launch')return launch();
  if(t.id==='undo'&&hist.length&&mode==='build'){redo.push(clone(build));build=hist.pop();onChange(null,'Undo');return;}
  if(t.id==='redo'&&redo.length&&mode==='build'){hist.push(clone(build));build=redo.pop();onChange(null,'Redo');return;}

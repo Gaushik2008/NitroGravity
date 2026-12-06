@@ -251,6 +251,50 @@ function validationReport(){
  addBool('Real flight stays finite and non-negative (example B)','finite altitude, speed, propellant',[r1.y,r1.v,r1.core.prop].map(x=>x.toFixed(1)).join(' / '),[r1.y,r1.v,r1.core.prop,r1.maxY].every(fin)&&r1.core.prop>=0,'');
  return rows;
 }
+
+/* ---------- mission report ----------
+   Built only from the build, the finished flight and the supplied context. Nothing is filled in by default:
+   a flight that did not finish has outcome null, and a failed one is reported as failed. Research references
+   are included only if the caller passes real ones. */
+const OUTCOME_TEXT={ORBIT:'Reached the 100 km target altitude in the simplified vertical-ascent model. This is not a verified orbit.',
+ POWER:'Reached 100 km but the power budget was negative, so the mission failed.',PAD_CRASH:'Thrust-to-weight was too low to lift off. Vehicle lost on the pad.',
+ BREAKUP:'Structure failed under flight load. Vehicle lost.',SUBORBITAL:'Propellant ran out before 100 km. Suborbital flight.'};
+function missionReport(b,f,ctx){
+ ctx=ctx||{};const vr=vehicleReport(b),gr=gateReport(b),done=!!(f&&f.outcome);
+ const gates=gr.rows.map(r=>({id:r.id,name:r.name,unit:r.unit,value:r.value,limit:r.limit,margin:r.margin,pass:r.pass,explain:r.explain,fix:r.fix||''}));
+ const flown=done?{outcome:f.outcome,outcomeText:OUTCOME_TEXT[f.outcome]||'',reachedTarget:f.maxY>=TARGET_ALT,apogeeKm:f.maxY/1000,maxQkPa:f.maxQ/1000,
+   flightTimeS:f.t,events:(f.events||[]).map(e=>({t:e.t,text:e.s}))}:null;
+ const smp=Array.isArray(ctx.samples)?ctx.samples:[];const step=Math.max(1,Math.ceil(smp.length/60));
+ const verdict=!done?'NOT FLOWN':(f.outcome==='ORBIT'&&gr.allPass)?'TARGET ALTITUDE REACHED, ALL GATES PASSED':'FAILED';
+ const refs=Array.isArray(ctx.research)?ctx.research.filter(r=>r&&r.url&&r.title):[];
+ return {schema:'nitrogravity-mission-report/1',generatedAt:ctx.generatedAt||null,
+  mission:{name:ctx.name||'Untitled',purpose:ctx.purpose||'',destination:gr.world,material:MATS[b.mat]?MATS[b.mat].n:b.mat,crew:b.crew,
+   parts:PARTS.filter(p=>count(b,p.id)>0&&!p.fixed).map(p=>({part:p.name,count:count(b,p.id)}))},
+  vehicle:{dryMassKg:vr.dryMass,propellantKg:vr.propMass,payloadKg:vr.payloadMass,launchMassKg:vr.wetMass,massMarginKg:vr.massMargin,
+   thrustN:vr.thrust,twr:vr.twr,idealDeltaVms:vr.idealDv,netPowerKW:vr.power,costUSD:vr.cost},
+  gates:gates,allGatesPass:gr.allPass,flight:flown,verdict:verdict,
+  telemetry:smp.filter((_,i)=>i%step===0).map(p=>({tS:p.t,altKm:p.alt,speedMs:p.v})),
+  research:{references:refs.map(r=>({title:r.title,url:r.url,organization:r.org||'',retrieved:r.retrieved||''})),
+   note:refs.length?'References were supplied by the research tool. Listing a source does not mean its content was verified.':'No research sources are attached to this report.'},
+  assumptions:MODEL_ASSUMPTIONS,
+  limitations:['Educational model, not flight-certified.','Apogee is vertical-only; there is no orbital insertion.','Challenge limits (TWR, mass, budget, power) are this project\'s rules, not universal aerospace requirements.']};
+}
+function reportHTML(r){
+ const e=x=>String(x==null?'':x).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ const n=(v,d)=>typeof v==='number'&&isFinite(v)?v.toFixed(d==null?2:d):'n/a';
+ const li=a=>'<ul>'+a.map(x=>'<li>'+e(x)+'</li>').join('')+'</ul>';
+ const rows=r.gates.map(g=>'<tr><td>'+e(g.name)+'</td><td>'+n(g.value)+' '+e(g.unit)+'</td><td>'+n(g.limit)+'</td><td>'+n(g.margin)+'</td><td class="'+(g.pass?'p':'f')+'">'+(g.pass?'PASS':'FAIL')+'</td><td>'+e(g.explain)+(g.fix?' <i>Fix: '+e(g.fix)+'</i>':'')+'</td></tr>').join('');
+ const v=r.vehicle,fl=r.flight;
+ return '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Mission report: '+e(r.mission.name)+'</title><style>body{font:14px/1.5 system-ui,sans-serif;max-width:860px;margin:24px auto;padding:0 16px;color:#111}h1{margin:0}h2{font-size:15px;border-bottom:1px solid #bbb;margin:22px 0 8px}table{border-collapse:collapse;width:100%;font-size:12px}td,th{border:1px solid #ccc;padding:5px 7px;text-align:left;vertical-align:top}.p{color:#0a7a3d;font-weight:700}.f{color:#b3261e;font-weight:700}.v{font-weight:700;padding:8px 10px;border:2px solid #111;display:inline-block}small{color:#555}@media print{button{display:none}}</style></head><body>'
+ +'<button onclick="window.print()">Print or save as PDF</button><h1>Mission report: '+e(r.mission.name)+'</h1><small>Generated '+e(r.generatedAt||'')+' by NitroGravity (schema '+e(r.schema)+')</small>'
+ +'<h2>Verdict</h2><div class="v">'+e(r.verdict)+'</div>'+(fl?'<p>'+e(fl.outcomeText)+'</p>':'<p>This design has not been flown.</p>')
+ +'<h2>Mission</h2><p>'+e(r.mission.purpose)+' Destination: '+e(r.mission.destination)+'. Structure: '+e(r.mission.material)+'. Crew: '+e(r.mission.crew)+'.</p>'+li(r.mission.parts.map(p=>p.count+' x '+p.part))
+ +'<h2>Vehicle</h2><table><tr><th>Dry mass</th><th>Propellant</th><th>Payload</th><th>Launch mass</th><th>Mass margin</th><th>Thrust</th><th>T/W</th><th>Ideal delta-v</th><th>Net power</th><th>Cost</th></tr><tr><td>'+n(v.dryMassKg,0)+' kg</td><td>'+n(v.propellantKg,0)+' kg</td><td>'+n(v.payloadKg,0)+' kg</td><td>'+n(v.launchMassKg,0)+' kg</td><td>'+n(v.massMarginKg,0)+' kg</td><td>'+n(v.thrustN/1000,0)+' kN</td><td>'+n(v.twr)+'</td><td>'+n(v.idealDeltaVms,0)+' m/s</td><td>'+n(v.netPowerKW,1)+' kW</td><td>$'+Math.round(v.costUSD).toLocaleString('en-US')+'</td></tr></table>'
+ +'<h2>Constraint validation</h2><table><tr><th>Gate</th><th>Value</th><th>Limit</th><th>Margin</th><th>Result</th><th>Why</th></tr>'+rows+'</table>'
+ +(fl?'<h2>Flight</h2><p>Apogee '+n(fl.apogeeKm,1)+' km, max dynamic pressure '+n(fl.maxQkPa,1)+' kPa, flight time '+n(fl.flightTimeS,0)+' s.</p>'+li(fl.events.map(x=>'T+'+n(x.t,1)+' s  '+x.text)):'')
+ +'<h2>Research references</h2>'+(r.research.references.length?'<ul>'+r.research.references.map(x=>'<li>'+e(x.title)+' ('+e(x.organization)+') '+e(x.url)+'</li>').join('')+'</ul>':'')+'<p><small>'+e(r.research.note)+'</small></p>'
+ +'<h2>Assumptions</h2>'+li(r.assumptions)+'<h2>Limitations</h2>'+li(r.limitations)+'</body></html>';
+}
 function newFlight(b){
  const d=evalBuild(b); const mmc=matFor(b,PBY['core-stage']);
  let staticDry=0; const boosters=[];
@@ -399,4 +443,4 @@ const EXAMPLES={
  B:{name:'B · Clean orbit',counts:{camera:1,'solar-wing':1,'booster-side':1},mat:'al-standard',crew:4},
  C:{name:'C · Heavy hauler',counts:{'booster-heavy':2,radar:1,spectrometer:1,'solar-wing':1,rtg:1},mat:'al-standard',crew:4}
 };
-if(typeof module!=='undefined') module.exports={suitAll,LIM,G0,TARGET_ALT,DT,recommend,DESTS,PURPS,FUELS,PROPS,suitability,blend,setCustom,USES,WORLD_TIP,CONST,DEF_COMP,DEFAULT_BUDGET,WORLDS,improve,neighbors,evalBuild,runHeadless,advise,EXAMPLES,MATS,userMaterial,validateUserMaterial,PARTS,efficiency,failures,newFlight,stepFlight,idealDeltaV,vehicleReport,gateReport,COMPETITION,DRAG_CDA,twrOf,deltaVIdeal,massFlow,gravityAt,netPower,validationReport,MODEL_ASSUMPTIONS};
+if(typeof module!=='undefined') module.exports={suitAll,LIM,G0,TARGET_ALT,DT,recommend,DESTS,PURPS,FUELS,PROPS,suitability,blend,setCustom,USES,WORLD_TIP,CONST,DEF_COMP,DEFAULT_BUDGET,WORLDS,improve,neighbors,evalBuild,runHeadless,advise,EXAMPLES,MATS,userMaterial,validateUserMaterial,PARTS,efficiency,failures,newFlight,stepFlight,idealDeltaV,vehicleReport,gateReport,COMPETITION,DRAG_CDA,twrOf,deltaVIdeal,massFlow,gravityAt,netPower,validationReport,MODEL_ASSUMPTIONS,missionReport,reportHTML};
