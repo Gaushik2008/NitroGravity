@@ -19,9 +19,11 @@
 ## 3D rocket model
 
 <div align="center">
-  <img src="docs/assets/nitrogravity-3d-rocket.svg" alt="NitroGravity standalone 3D rocket concept visual" width="760" />
+  <img src="docs/assets/rocket-solid.jpg" alt="NitroGravity assembled 3D rocket model" width="48%" />
+  &nbsp;&nbsp;
+  <img src="docs/assets/rocket-wireframe.jpg" alt="NitroGravity 3D rocket wireframe model" width="48%" />
   <br />
-  <sub>Concept visual for the NitroGravity vehicle workshop · not to scale</sub>
+  <sub>Solid rocket model · Wireframe engineering view</sub>
 </div>
 
 ## Mission overview
