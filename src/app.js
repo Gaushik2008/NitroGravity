@@ -123,7 +123,15 @@ function updParticles(dt){for(let i=0;i<NP;i++){const k=i*3;if(P.life[i]>0){P.li
  geoP.attributes.position.needsUpdate=true;geoP.attributes.color.needsUpdate=true;}
 function explode(x,y,z,n){for(let i=0;i<n;i++){const a=Math.random()*6.283,e=Math.random()*3.14-1.57,s=6+Math.random()*26;emit(x,y+2,z,Math.cos(a)*Math.cos(e)*s,Math.sin(e)*s*.9+6,Math.sin(a)*Math.cos(e)*s,.8+Math.random()*1.8,1,.45+Math.random()*.4,.12);}}
 const LOOK={earth:{sky:[104,160,222],gnd:[62,104,46],orb:[34,96,170],atm:0x58d0f5,pad:0x70747d,sun:0xfff0dc,star:.3},moon:{sky:[3,4,8],gnd:[78,78,86],orb:[135,135,145],atm:null,pad:0x4a4b55,sun:0xffffff,star:1},mars:{sky:[104,58,36],gnd:[92,42,24],orb:[172,80,46],atm:0xff8a3d,pad:0x4d2719,sun:0xffd9b0,star:.25}};
-let backdrop=null,backdrop2=null,swayT=[],PT=null,BT=null,camD=0,camP=0,padArms=[],padTower=null,gndMesh=null,padMesh=null,earthBall=null,sunSprite=null,exLight=null,curWorld='earth';
+let backdrop=null,backdrop2=null,swayT=[],birds=[],puffs=[],puffT=0,earthSph=null,earthCl=null,PT=null,BT=null,camD=0,camP=0,padArms=[],padTower=null,gndMesh=null,padMesh=null,earthBall=null,sunSprite=null,exLight=null,curWorld='earth';
+function animEarth(dt){
+ const earth=curWorld==='earth',low=earth&&visAlt<2500;
+ if(earthSph){const k=earth?clamp((visAlt-5000)/20000,0,1):0;earthSph.visible=earthCl.visible=k>.01;earthSph.material.opacity=k;earthCl.material.opacity=k*.9;if(!RM){earthSph.rotation.y+=dt*.004;earthCl.rotation.y+=dt*.0065;}}
+ const tt=performance.now()/1000;
+ birds.forEach(b=>{b.visible=low&&!RM;if(!b.visible)return;const u=b.userData,an=tt*u.sp+u.ph;b.position.set(Math.cos(an)*u.r,u.h+Math.sin(tt*.5+u.ph)*1.6,Math.sin(an)*u.r-20);b.rotation.y=-an+(u.sp>0?-Math.PI/2:Math.PI/2);const f=Math.sin(tt*u.fl+u.ph)*.55;u.L.rotation.z=f;u.R.rotation.z=-f;});
+ if(!RM&&low&&mode==='build'){puffT-=dt;if(puffT<=0){puffT=.32;const p=puffs.find(q=>!q.visible);if(p){p.visible=true;p.userData.life=0;p.position.set(1.05,9+Math.random()*2,.3+(Math.random()-.5)*.6);p.userData.vx=.5+Math.random()*.5;}}}
+ puffs.forEach(p=>{if(!p.visible)return;const u=p.userData;u.life+=dt;const k=u.life/u.max;if(k>=1||mode!=='build'){p.visible=false;p.material.opacity=0;return;}p.position.y+=dt*1.1;p.position.x+=dt*u.vx;const sc=1.2+k*3.4;p.scale.set(sc,sc,1);p.material.opacity=.4*Math.sin(Math.min(1,k*1.6)*Math.PI*.5)*(1-k);});
+}
 function glowTex(){const c=document.createElement('canvas');c.width=c.height=128;const x=c.getContext('2d');const gr=x.createRadialGradient(64,64,0,64,64,64);gr.addColorStop(0,'rgba(255,255,255,1)');gr.addColorStop(.25,'rgba(255,255,255,.45)');gr.addColorStop(1,'rgba(255,255,255,0)');x.fillStyle=gr;x.fillRect(0,0,128,128);return new THREE.CanvasTexture(c);}
 function glow(color,size,x,y,z,tex){const s=new THREE.Sprite(new THREE.SpriteMaterial({map:tex,color:color,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false}));s.scale.set(size,size,1);s.position.set(x,y,z);return s;}
 function applyWorld(w){curWorld=w;if(!R)return;const L=LOOK[w];gndMesh.material.color.setRGB(L.gnd[0]/255,L.gnd[1]/255,L.gnd[2]/255);padMesh.material.color.setHex(L.pad);sunSprite.material.color.setHex(L.sun);sunL.color.setHex(L.sun);earthBall.visible=(w==='moon');atmo.material.color.setHex(L.atm||0x58d0f5);}
@@ -190,6 +198,24 @@ function init3D(){
  scene.add(glow(0xff4d4d,1.4,-4.4,15.3,0,gt));
  sunSprite=glow(0xfff0dc,26000,-36000,48000,29000,gt);scene.add(sunSprite);
  planet=new THREE.Mesh(new THREE.SphereGeometry(40000,96,64),new THREE.MeshStandardMaterial({color:0x0e1624,roughness:1}));planet.position.y=-40000;scene.add(planet);
+ /* Earth from orbit: painted oceans, continents and ice caps with a separate cloud shell, both turning slowly */
+ {const rn=(k)=>{const v=Math.sin(k*91.7+17.3)*43758.5453;return v-Math.floor(v);};
+  const W=1024,H=512,c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');
+  const og=x.createLinearGradient(0,0,0,H);og.addColorStop(0,'#2a5b9c');og.addColorStop(.5,'#1d6fc0');og.addColorStop(1,'#2a5b9c');x.fillStyle=og;x.fillRect(0,0,W,H);
+  for(let n=0;n<46;n++){const cx=rn(n*3)*W,cy=H*(.18+rn(n*5)*.64),r=30+rn(n*7)*70,g=rn(n*11);
+   [-W,0,W].forEach(o=>{for(let p=0;p<7;p++){const px=cx+o+(rn(n*13+p)-.5)*r*1.5,py=cy+(rn(n*17+p)-.5)*r*.9,rr=r*(.35+rn(n*19+p)*.5);const gr=x.createRadialGradient(px,py,0,px,py,rr);const col=g<.35?'200,170,110':g<.75?'70,140,70':'46,110,60';gr.addColorStop(0,'rgba('+col+',.95)');gr.addColorStop(.7,'rgba('+col+',.8)');gr.addColorStop(1,'rgba('+col+',0)');x.fillStyle=gr;x.beginPath();x.arc(px,py,rr,0,6.283);x.fill();}});}
+  const pg=x.createLinearGradient(0,0,0,H);pg.addColorStop(0,'rgba(240,248,255,.95)');pg.addColorStop(.09,'rgba(240,248,255,0)');pg.addColorStop(.91,'rgba(240,248,255,0)');pg.addColorStop(1,'rgba(240,248,255,.95)');x.fillStyle=pg;x.fillRect(0,0,W,H);
+  const t1=new THREE.CanvasTexture(c);try{t1.encoding=THREE.sRGBEncoding;}catch(e){}
+  earthSph=new THREE.Mesh(new THREE.SphereGeometry(40030,96,64),new THREE.MeshStandardMaterial({map:t1,roughness:.9,transparent:true,opacity:0,depthWrite:false}));earthSph.position.y=-40000;earthSph.visible=false;scene.add(earthSph);
+  const c2=document.createElement('canvas');c2.width=W;c2.height=H;const y=c2.getContext('2d');
+  for(let n=0;n<70;n++){const cx=rn(n*23+5)*W,cy=H*(.1+rn(n*29)*.8),r=18+rn(n*31)*46;[-W,0,W].forEach(o=>{for(let p=0;p<6;p++){const px=cx+o+(rn(n*37+p)-.5)*r*2.4,py=cy+(rn(n*41+p)-.5)*r*.8,rr=r*(.4+rn(n*43+p)*.6);const gr=y.createRadialGradient(px,py,0,px,py,rr);gr.addColorStop(0,'rgba(255,255,255,.8)');gr.addColorStop(1,'rgba(255,255,255,0)');y.fillStyle=gr;y.beginPath();y.arc(px,py,rr,0,6.283);y.fill();}});}
+  const t2=new THREE.CanvasTexture(c2);try{t2.encoding=THREE.sRGBEncoding;}catch(e){}
+  earthCl=new THREE.Mesh(new THREE.SphereGeometry(40110,96,64),new THREE.MeshStandardMaterial({map:t2,roughness:1,transparent:true,opacity:0,depthWrite:false}));earthCl.position.y=-40000;earthCl.visible=false;scene.add(earthCl);}
+ /* birds circling the pad, and venting vapour from the fuelled rocket */
+ {const wm=new THREE.MeshBasicMaterial({color:0x2b3340,side:THREE.DoubleSide,fog:false});
+  const wg=(d)=>{const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(new Float32Array([0,0,0,d,0,.12,0,0,.5]),3));return g;};
+  for(let n=0;n<11;n++){const b=new THREE.Group(),L=new THREE.Mesh(wg(-1.1),wm),Rr=new THREE.Mesh(wg(1.1),wm);b.add(L);b.add(Rr);b.userData={L:L,R:Rr,r:48+(n%4)*16,h:20+(n*7%19),sp:(.045+(n%5)*.012)*(n%2?1:-1),ph:n*1.9,fl:7+n%4};b.scale.setScalar(.8);scene.add(b);birds.push(b);}
+  const gt2=glowTex();for(let n=0;n<16;n++){const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:gt2,color:0xffffff,transparent:true,opacity:0,depthWrite:false}));sp.visible=false;sp.userData={life:0,max:3.6};scene.add(sp);puffs.push(sp);}}
  atmo=new THREE.Mesh(new THREE.SphereGeometry(40800,96,64),new THREE.MeshBasicMaterial({color:0x58d0f5,transparent:true,opacity:.16,side:THREE.BackSide,blending:THREE.AdditiveBlending,depthWrite:false}));atmo.position.y=-40000;atmo.visible=false;scene.add(atmo);
  earthBall=new THREE.Mesh(new THREE.SphereGeometry(2800,48,32),new THREE.MeshStandardMaterial({color:0x2d6fc4,emissive:0x0b2d5c,roughness:.8}));earthBall.position.set(-15000,7000,-34000);earthBall.visible=false;scene.add(earthBall);
  const sp=new Float32Array(2200*3);for(let i=0;i<2200;i++){const u=Math.random()*2-1,a=Math.random()*6.283,s=Math.sqrt(1-u*u);sp[i*3]=Math.cos(a)*s*100000;sp[i*3+1]=Math.abs(u)*100000;sp[i*3+2]=Math.sin(a)*s*100000;}
@@ -264,6 +290,7 @@ function frame3D(dt){
  skyFor(visAlt);
  if(backdrop){const o=curWorld==='earth'?1-clamp(visAlt/2500,0,1):0;backdrop.visible=o>.01;backdrop.material.opacity=o;if(backdrop2){backdrop2.visible=o>.01;backdrop2.material.opacity=o*.95;}
   if(!RM&&o>.01){backdrop.material.map.offset.x+=dt*.0016;if(backdrop2)backdrop2.material.map.offset.x+=dt*.0038;const tt=performance.now()/1000;for(let i=0;i<swayT.length;i++){swayT[i].rotation.z=Math.sin(tt*.8+i*1.7)*.014;swayT[i].rotation.x=Math.cos(tt*.65+i*1.3)*.01;}}}
+ animEarth(dt);
  // camera
  if(!camD){camD=cam.dist;camP=cam.pol;}
  camD+=(cam.dist-camD)*Math.min(1,dt*(RM?30:5));camP+=(cam.pol-camP)*Math.min(1,dt*(RM?30:9));
