@@ -454,6 +454,8 @@ body:has(#agent:not([hidden])) #app,body:has(#agent:not([hidden])) #app.hero{gri
 #agent{position:fixed;inset:0;z-index:31;pointer-events:none}
 .ag-scrim{display:none;position:absolute;inset:0;background:rgba(3,6,12,.66);backdrop-filter:blur(4px)}
 .ag-pan{pointer-events:auto;position:absolute;top:0;left:var(--sbw);bottom:0;width:var(--peekw);background:var(--surface);border-right:1px solid var(--line);transition:left .28s var(--ease);display:flex;flex-direction:column;min-height:0;overflow:hidden;animation:pkin .32s var(--ease)}
+/* #agent sits outside #app, so it never saw #app.bay-closed's narrow --sbw. With the sidebar collapsed to its rail the panel must start at the rail, not at the open width (that gap showed as black space). */
+body:has(#app.bay-closed) .ag-pan{left:var(--sbrail)}
 .ag-h{padding:14px 14px 14px 20px;display:flex;justify-content:space-between;gap:12px;align-items:center;border-bottom:1px solid var(--line)}
 .ag-h h3{margin:0;font:500 18px/1.2 var(--serif);letter-spacing:-.005em}.ag-h p{margin:3px 0 0;color:var(--muted);font-size:12px}
 .ag-x{background:none;border:1px solid transparent;color:var(--muted);border-radius:10px;width:32px;height:32px;font-size:19px;line-height:1;flex:none;transition:background .2s}
@@ -506,6 +508,7 @@ body:has(#agent:not([hidden])) #app,body:has(#agent:not([hidden])) #app.hero{gri
 
 @media (max-width:900px){
  .ag-scrim{display:block}
+ body:has(#app.bay-closed) .ag-pan{left:0}
  .ag-pan{top:auto;left:0;border-right:0;border-top:1px solid var(--line2);right:0;bottom:0;width:auto;height:min(88dvh,720px);border-radius:var(--r) var(--r) 0 0;animation:none}
  body:has(#agent:not([hidden])) #app,body:has(#agent:not([hidden])) #app.hero{grid-template-columns:none;gap:0}
 }
