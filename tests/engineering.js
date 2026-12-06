@@ -118,5 +118,40 @@ ok('ideal dv <= best-Isp rocket-equation bound', dvB <= bestCase + 1, 'dv ' + dv
   ok('lower-gravity world raises TWR for the same vehicle', moonT > earthT, earthT.toFixed(2) + ' -> ' + moonT.toFixed(2));
 }
 
+/* ---------- 11. Transparent constraint report (gateReport) ---------- */
+{
+  const B = s.EXAMPLES.B, rb = s.gateReport(B), dB = rb.d;
+  ok('gateReport reports all five launch gates', rb.rows.map(r => r.id).join(',') === 'twr,budget,mass,power,struct', rb.rows.map(r => r.id).join(','));
+  ok('Example B passes every gate', rb.allPass && rb.failing.length === 0);
+  const g = id => rb.rows.filter(r => r.id === id)[0];
+  near('twr margin is value minus threshold', g('twr').margin, dB.twr - 1.2, 1e-12, '');
+  near('mass margin is limit minus mass', g('mass').margin, 5000 - dB.mass, 1e-9, ' kg');
+  near('budget margin is budget minus cost', g('budget').margin, g('budget').limit - dB.cost, 1e-9, ' $');
+  near('load margin is limit minus load', g('struct').margin, dB.limit - dB.loadG, 1e-12, ' g');
+  // A passing gate never nags, and every row explains where its number came from.
+  ok('passing gates carry no correction', rb.rows.every(r => r.pass && r.fix === ''));
+  ok('every row explains its value', rb.rows.every(r => r.explain.length > 20 && !/NaN|undefined/.test(r.explain)));
+
+  const ra = s.gateReport(s.EXAMPLES.A), da = ra.d, gt = ra.rows.filter(r => r.id === 'twr')[0];
+  ok('Example A fails the TWR gate', !gt.pass && gt.margin < 0, 'twr ' + da.twr.toFixed(3) + ' margin ' + gt.margin.toFixed(3));
+  ok('a failing gate names a correction', /kN more thrust|kg less liftoff mass/.test(gt.fix), gt.fix);
+  // The correction must actually clear the gate when applied to the same vehicle.
+  const kn = /(\d+) kN more thrust/.exec(gt.fix), kgOut = /(\d+) kg less liftoff mass/.exec(gt.fix);
+  if (kn) ok('suggested thrust really clears TWR', (da.thrust + (+kn[1]) * 1000) / (da.mass * 9.81) >= 1.2 - 1e-9);
+  else ok('suggested mass cut really clears TWR', da.mass - (+kgOut[1]) <= da.thrust / (1.2 * 9.81) + 1e-9, kgOut && kgOut[1] + ' kg');
+
+  // Status must agree with the gates the flight uses, or the UI would contradict the debrief.
+  const gatesA = s.evalBuild(s.EXAMPLES.A).gates;
+  ok('gateReport status matches evalBuild gates', ra.rows.every(r => r.pass === gatesA[r.id].pass), ra.rows.map(r => r.id + ':' + r.pass).join(' '));
+
+  // An over-budget build states the exact shortfall.
+  const tight = s.gateReport(mk({ 'booster-heavy': 2, radar: 1, spectrometer: 1, 'solar-wing': 1, rtg: 1 }, 'al-standard', 4, 'earth', 500000));
+  const gb = tight.rows.filter(r => r.id === 'budget')[0];
+  ok('budget gate fails under a small ceiling', !gb.pass && gb.margin < 0);
+  const cut = /Cut \$([\d,]+)/.exec(gb.fix);
+  ok('budget correction states the shortfall', !!cut, gb.fix);
+  if (cut) near('shortfall equals cost minus ceiling', parseFloat(cut[1].replace(/,/g, '')), -gb.margin, 1, ' $');
+}
+
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 if (typeof process !== 'undefined') process.exit(fail ? 1 : 0);
