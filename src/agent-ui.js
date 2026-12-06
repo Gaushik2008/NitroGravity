@@ -176,7 +176,8 @@
   if(v)bits.push(v.rendered?'rendered '+v.frames+' frames'+(v.converged?' · picture converged':''):'no frames drawn');
   return ' · '+bits.join(' · ');
  }
- function finish(text,sub){
+ function finish(text,sub,ok){
+  const rp=$('#ag-report');rp.classList.toggle('ok',ok===true);rp.classList.toggle('fail',ok===false);
   $('#ag-rtext').textContent=text;$('#ag-rsub').textContent=sub||'';$('#ag-report').hidden=false;scroll();
  }
 
@@ -219,7 +220,7 @@
    if(!signal.aborted){
     if(!tools.state.verified)add('sys','No verified flight this run, so no flight success is claimed.');
     renderSources(tools.researchUrls());
-    finish(finalText||'No report.',engine+' · '+statsLine(stats)+flightLine(tools));
+    finish(finalText||'No report.',engine+' · '+statsLine(stats)+flightLine(tools),tools.state.flight?String(tools.state.flight.outcome)==='ORBIT':null);
    }
   }catch(err){
    if(!signal.aborted){add('sys','The run failed: '+(err&&err.message?err.message:err));}

@@ -5,7 +5,7 @@
  const $=(s,r)=>(r||document).querySelector(s),$$=(s,r)=>Array.from((r||document).querySelectorAll(s));
  const root=$('#ws');if(!root||typeof WS==='undefined')return;
  const cv=$('#wsCv'),cx=cv.getContext('2d');
- const K=WS.KINDS,KEY='ng.ws.v1';
+ const K=WS.KINDS,KEY='ng.ws.v1',VKEY='ng.ws.versions',SKINK={tank:1,nose:1,decoupler:1,booster:1,fin:1};
  const FIELDS={
   nose:[['shape','Profile','sel'],['r','Base radius','m',.1,1.25,.01],['L','Length','m',.2,5,.05],['t','Wall','mm',.5,8,.1]],
   payload:[['m','Mass','kg',10,1500,5],['r','Radius','m',.1,1.25,.01],['L','Length','m',.2,4,.05]],
@@ -33,7 +33,7 @@
  function panels(full){
   const L=$('#wsList');
   const rows=[...A.rows].reverse();
-  L.innerHTML=rows.map(w=>{const p=w.p,k=K[p.kind];return '<li><button class="ws-row'+(p.id===sel?' on':'')+'" data-sel="'+p.id+'"><i style="background:'+k.color+'"></i><span class="nm">'+esc(p.name||k.name)+'</span><em>'+(p.stage>0?'Stage '+p.stage:(p.kind==='fin'||p.kind==='booster'?'Side':'Top'))+'</em></button></li>';}).join('')||'<li class="ws-empty">No parts yet. Add one below.</li>';
+  L.innerHTML=rows.map(w=>{const p=w.p,k=K[p.kind];return '<li><button class="ws-row'+(p.id===sel?' on':'')+'" data-sel="'+p.id+'"><i style="background:'+WS.colorOf(D,p)+'"></i><span class="nm">'+esc(p.name||k.name)+'</span><em>'+(SKINK[p.kind]&&p.mat?MATS[p.mat].n+' · ':'')+(p.stage>0?'Stage '+p.stage:(p.kind==='fin'||p.kind==='booster'?'Side':'Top'))+'</em></button></li>';}).join('')||'<li class="ws-empty">No parts yet. Add one below.</li>';
   $('#wsName').value=D.name;$('#wsMat').value=D.mat;
   const s=$('#wsStats'),m=A.mass;
   const nb=A.checks.filter(c=>c.k==='bad').length,chip=A.ok?'<b class="ok">Ready to launch</b>':'<b class="bad">'+nb+' to fix</b>';
@@ -47,13 +47,13 @@
   if(!p){box.innerHTML='<p class="ws-hint">Select a part in the list or click it in the 3D view to edit its shape, size and material.</p>';return;}
   const k=K[p.kind],q=A.parts.find(z=>z.p===p);
   let h='<h3>'+esc(k.name)+'</h3><label class="f"><span>Name</span><input data-f="name" type="text" maxlength="28" value="'+esc(p.name||'')+'" placeholder="'+k.name+'"></label>';
+  if(SKINK[p.kind])h+='<label class="f"><span>Material of this part</span><select data-f="mat"><option value="">Rocket default ('+MATS[D.mat].n+')</option>'+Object.keys(MATS).filter(x=>x!=='custom'||MATS.custom).map(x=>'<option value="'+x+'"'+(p.mat===x?' selected':'')+'>'+MATS[x].n+'</option>').join('')+'</select></label>';
   FIELDS[p.kind].forEach(f=>{const key=f[0];
    if(f[2]==='sel'){const opts=key==='fuel'?Object.keys(FUELN).map(o=>[o,FUELN[o]]):Object.keys(WS.SHAPES).map(o=>[o,WS.SHAPES[o].lab]);
     h+='<label class="f"><span>'+f[1]+'</span><select data-f="'+key+'">'+opts.map(o=>'<option value="'+o[0]+'"'+(p[key]===o[0]?' selected':'')+'>'+o[1]+'</option>').join('')+'</select></label>';}
    else h+='<label class="f"><span>'+f[1]+(f[2]?' <em>'+f[2]+'</em>':'')+'</span><div class="num"><input data-f="'+key+'" data-r="1" type="range" min="'+f[3]+'" max="'+f[4]+'" step="'+f[5]+'" value="'+p[key]+'"><input data-f="'+key+'" type="number" min="'+f[3]+'" max="'+f[4]+'" step="'+f[5]+'" value="'+p[key]+'"></div></label>';});
   if(K[p.kind].stack)h+='<label class="f"><span>Gap below <em>m</em></span><div class="num"><input data-f="dy" data-r="1" type="range" min="0" max="2" step=".05" value="'+p.dy+'"><input data-f="dy" type="number" min="0" max="3" step=".05" value="'+p.dy+'"></div></label>';
   if(p.kind==='engine'||p.kind==='tank'||p.kind==='decoupler'||p.kind==='booster'||p.kind==='fin')h+='<label class="f"><span>Fires or drops in stage</span><select data-f="stage">'+[0,1,2,3,4].map(n=>'<option value="'+n+'"'+(p.stage===n?' selected':'')+'>'+(n?'Stage '+n:'Never (stays on)')+'</option>').join('')+'</select></label>';
-  h+='<label class="f"><span>Material</span><select data-f="mat"><option value="">Rocket default</option>'+Object.keys(MATS).filter(x=>x!=='custom'||MATS.custom).map(x=>'<option value="'+x+'"'+(p.mat===x?' selected':'')+'>'+MATS[x].n+'</option>').join('')+'</select></label>';
   if(q){const r=[];r.push(['Mass',fmt(q.dry,1)+' kg']);if(q.prop)r.push(['Propellant',fmt(q.prop)+' kg']);if(q.F)r.push(['Thrust (vacuum)',fmt(q.F/1000,1)+' kN']);if(q.isp)r.push(['Isp',fmt(q.isp)+' s']);if(q.mdot&&q.prop)r.push(['Burn time',fmt(q.prop/q.mdot)+' s']);
    h+='<dl class="ws-read">'+r.map(x=>'<div><dt>'+x[0]+'</dt><dd>'+x[1]+'</dd></div>').join('')+'</dl>';}
   h+='<div class="ws-btns"><button data-act="up" title="Move up the stack">Up</button><button data-act="down" title="Move down the stack">Down</button><button data-act="dup">Duplicate</button><button data-act="del" class="danger">Delete</button></div>';
@@ -90,16 +90,29 @@
   if(kind==='fin'||kind==='booster')at=D.parts.length;
   D.parts.splice(at,0,p);sel=p.id;refresh(true);});
  $('#wsTpl').innerHTML=Object.keys(WS.TEMPLATES).map(k=>'<option value="'+k+'">'+WS.TEMPLATES[k].name+'</option>').join('');
- $('#wsTplGo').addEventListener('click',()=>{const k=$('#wsTpl').value;if(D.parts.length&&!confirm('Replace your current rocket with the "'+WS.TEMPLATES[k].name+'" template?'))return;push();D=WS.TEMPLATES[k].make();sel=null;cam.set=0;refresh(true);fitCam(true);draw();});
+ $('#wsTplGo').addEventListener('click',()=>{const k=$('#wsTpl').value;commit('Before loading '+WS.TEMPLATES[k].name,true);push();D=WS.TEMPLATES[k].make();sel=null;cam.set=0;refresh(true);fitCam(true);draw();});
  $('#wsUndo').addEventListener('click',()=>{if(!undo.length)return;redo.push(snap());restore(undo.pop());});
  $('#wsRedo').addEventListener('click',()=>{if(!redo.length)return;undo.push(snap());restore(redo.pop());});
  $('#wsExport').addEventListener('click',()=>{const b=new Blob([JSON.stringify(D,null,1)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=(D.name||'rocket').replace(/[^\w-]+/g,'-').toLowerCase()+'.rocket.json';document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},500);});
- $('#wsImport').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{try{const j=JSON.parse(r.result);if(!j||!Array.isArray(j.parts))throw 0;push();D=WS.sanitize(j);sel=null;cam.set=0;refresh(true);fitCam(true);draw();}catch(x){alert('That file is not a Nitro Gravity rocket.');}e.target.value='';};r.readAsText(f);});
+ $('#wsImport').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{try{const j=JSON.parse(r.result);if(!j||!Array.isArray(j.parts))throw 0;commit('Before import',true);push();D=WS.sanitize(j);sel=null;cam.set=0;refresh(true);fitCam(true);draw();}catch(x){alert('That file is not a Nitro Gravity rocket.');}e.target.value='';};r.readAsText(f);});
  $$('[data-wsview]').forEach(b=>b.addEventListener('click',()=>{const v=b.dataset.wsview;const h=Math.max(2,A.height);
   if(v==='front'){cam.yaw=0;cam.pitch=0;}else if(v==='side'){cam.yaw=Math.PI/2;cam.pitch=0;}else if(v==='top'){cam.yaw=0;cam.pitch=1.45;}else{cam.yaw=.7;cam.pitch=.28;}
   cam.ty=h/2;cam.dist=Math.max(6,h*1.9);draw();}));
  $('#wsWire').addEventListener('click',e=>{wire=!wire;e.currentTarget.setAttribute('aria-pressed',String(wire));draw();});
 
+
+ /* ---------- version control: named snapshots, restore any time, nothing is ever asked or lost ---------- */
+ function vlist(){try{return JSON.parse(localStorage.getItem(VKEY))||[];}catch(e){return[];}}
+ function vsave(l){try{localStorage.setItem(VKEY,JSON.stringify(l.slice(-40)));}catch(e){}}
+ function commit(name,auto){if(!D.parts.length)return;const l=vlist(),j=snap(),last=l[l.length-1];if(auto&&last&&last.j===j)return;
+  const n=(l.reduce((a,v)=>Math.max(a,v.n||0),0))+1;l.push({id:'v'+Date.now().toString(36)+n,n:n,t:Date.now(),name:name||(D.name+' v'+n),j:j,kg:Math.round(A?A.mass.wet:0),ok:A?A.ok:false});vsave(l);vpanel();}
+ function vpanel(){const l=vlist().slice().reverse(),ul=$('#wsVers');if(!ul)return;
+  ul.innerHTML=l.map(v=>'<li><div><b>'+esc(v.name)+'</b><span>v'+v.n+' · '+new Date(v.t).toLocaleString([], {month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'})+' · '+fmt(v.kg)+' kg</span></div><button data-vr="'+v.id+'">Restore</button><button data-vd="'+v.id+'" aria-label="Delete version" class="danger">×</button></li>').join('')||'<li class="ws-empty">No versions yet. Save one before you try something risky.</li>';}
+ $('#wsVSave').addEventListener('click',()=>{const nm=$('#wsVName').value.trim();commit(nm||'',false);$('#wsVName').value='';});
+ $('#wsVers').addEventListener('click',e=>{const r=e.target.closest('[data-vr]'),x=e.target.closest('[data-vd]');
+  if(r){const v=vlist().find(q=>q.id===r.dataset.vr);if(!v)return;commit('Before restoring v'+v.n,true);push();D=WS.sanitize(JSON.parse(v.j));sel=null;cam.set=0;refresh(true);fitCam(true);draw();}
+  else if(x){vsave(vlist().filter(q=>q.id!==x.dataset.vd));vpanel();}});
+ vpanel();
  /* ---------- renderer ---------- */
  const rgb=h=>[parseInt(h.slice(1,3),16),parseInt(h.slice(3,5),16),parseInt(h.slice(5,7),16)];
  const COL={};Object.keys(K).forEach(k=>COL[K[k].color]=rgb(K[k].color));
@@ -129,7 +142,7 @@
    out.push({f:f,p:pv,z:zs/pv.length,n:n});}
   out.sort((x,y)=>y.z-x.z);return out;}
  function paint(list){
-  for(const o of list){const base=COL[o.f.col]||[200,200,200];const on=o.f.pid===sel&&mode==='edit';
+  for(const o of list){const base=COL[o.f.col]||(COL[o.f.col]=rgb(o.f.col));const on=o.f.pid===sel&&mode==='edit';
    const lam=Math.max(0,o.n[0]*LIGHT[0]+o.n[1]*LIGHT[1]+o.n[2]*LIGHT[2]);let sh=.3+.78*lam;if(o.f.cap)sh*=.9;
    let c=base.map(x=>Math.min(255,x*sh));if(on)c=mix(c,[255,122,53],.38);
    const col='rgb('+c.map(Math.round)+')';cx.beginPath();cx.moveTo(o.p[0][0],o.p[0][1]);for(let i=1;i<o.p.length;i++)cx.lineTo(o.p[i][0],o.p[i][1]);cx.closePath();

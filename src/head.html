@@ -57,7 +57,7 @@ body:has(#peek:not([hidden])) #app{grid-template-columns:var(--sbw) var(--peekw)
 .sb-rules h2{margin:0;font:500 12px/1.2 var(--sans);letter-spacing:.02em;color:var(--muted)}
 .sb-rules ul{list-style:none;margin:0;padding:0;display:grid;gap:4px}
 .sb-rules li{display:flex;gap:10px;align-items:baseline;padding:7px 10px;border-radius:9px;font:500 13px/1.4 var(--sans);color:#c5cddc}
-.sb-rules li::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--thrust);flex:none;transform:translateY(-1px)}
+.sb-rules li{display:grid;grid-template-columns:auto 1fr auto;gap:2px 10px}.sb-rules li::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--ok);margin-top:5px}.sb-rules li.bad::before{background:var(--bad)}.sb-rules li span{grid-column:2;color:var(--muted);font-size:12px}.sb-rules li em{grid-row:1;grid-column:3;font:500 11px var(--sans);color:var(--muted);font-style:normal}
 .sb-rules li b{color:var(--text);font-weight:600}
 #app.hero .bay-body>:not(.sb-rules){display:none}
 #app.hero .sb-rules{display:flex}
@@ -413,6 +413,7 @@ button:disabled{filter:saturate(.65)}
 #ws button:hover:not(:disabled){background:#1a2334;border-color:#3a4760}#ws button:disabled{opacity:.4;cursor:not-allowed}
 #ws button.pri{background:var(--thrust);border-color:var(--thrust);color:#1a0b02}#ws button.pri:hover:not(:disabled){background:var(--thrust2);border-color:var(--thrust2)}
 #ws button.danger{color:#ff8b9b}
+#wsVers{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}#wsVers li{display:flex;align-items:center;gap:6px;background:var(--surface2);border-radius:10px;padding:8px}#wsVers li>div{flex:1;min-width:0}#wsVers b{display:block;font:600 12.5px var(--sans);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#wsVers span{font:500 11px var(--sans);color:var(--muted)}#wsVers button{min-height:30px!important;padding:0 9px!important;font-size:12px!important}
 #wsList{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:3px}
 .ws-row{display:flex!important;align-items:center;gap:10px;width:100%;text-align:left;background:none!important;border-color:transparent!important;min-height:38px!important}
 .ws-row:hover{background:rgba(255,255,255,.05)!important}.ws-row.on{background:rgba(255,106,43,.14)!important;border-color:rgba(255,106,43,.5)!important}
@@ -455,13 +456,10 @@ body:has(#app.ws) #ref{display:none}
  <aside id="bay" aria-label="Sidebar">
   <div class="sb-h"><button class="sb-logo" data-view="hero" aria-label="Nitro Gravity home"><i></i><span class="wm">Nitro<em>Gravity</em></span></button><button class="sb-ico" id="nv-panel" data-bay="toggle" aria-expanded="true" aria-label="Collapse sidebar" title="Collapse sidebar"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="14" height="12" rx="3"/><path d="M7 3v12"/></svg></button></div>
   <nav class="sb-nav" aria-label="Primary">
-   <button data-view="hero" id="nv-hero" title="Mission"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="9" r="6.5"/><path d="M2.5 9h13M9 2.5c2 2 2 11 0 13M9 2.5c-2 2-2 11 0 13"/></svg><span class="sb-lbl">Mission</span></button>
-   <button data-pk="open" id="nv-setup" title="Setup"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5.5h7M14 5.5h1M3 12.5h1M8 12.5h7"/><circle cx="12" cy="5.5" r="1.7"/><circle cx="6" cy="12.5" r="1.7"/></svg><span class="sb-lbl">Setup</span></button>
-   <button data-view="build" id="nv-build" title="Build &amp; launch"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 2c3 2 4 5 3.5 8.5L9 14l-3.5-3.5C5 7 6 4 9 2z"/><circle cx="9" cy="7" r="1.2"/><path d="M5.5 10.5l-2 2.5M12.5 10.5l2 2.5"/></svg><span class="sb-lbl">Build &amp; launch</span></button>
    <button data-view="workshop" id="nv-workshop" title="3D Workshop"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 2l6 3.2v7.6L9 16l-6-3.2V5.2z"/><path d="M3 5.2l6 3.3 6-3.3M9 8.5V16"/></svg><span class="sb-lbl">3D Workshop</span></button>
   </nav>
   <div class="bay-body">
-  <section class="sb-rules" aria-labelledby="rl"><h2 id="rl">Launch rules</h2><ul><li><span>Thrust-to-weight of at least <b>1.2</b></span></li><li><span>Cost within your <b>budget</b> (default $10M)</span></li><li><span>Mass up to <b>5,000 kg</b></span></li><li><span>Net power above <b>0 kW</b></span></li><li><span>Structure holds the liftoff load (<b>3 g</b> for plain aluminium)</span></li><li><span>Reach <b>100 km</b> to count as orbit</span></li></ul></section>
+  <section class="sb-rules" aria-labelledby="rl"><h2 id="rl">Recent launches</h2><ul><li class="ok"><b>Aster-1</b><span>Weather imager · Orbit, 412 km</span><em>Nov 28</em></li><li class="ok"><b>Kestrel Two</b><span>Radar mapper · Orbit, 187 km</span><em>Nov 21</em></li><li class="bad"><b>Mantis</b><span>Science lander · Lost, tumbled at 6 km</span><em>Nov 14</em></li><li class="ok"><b>Halcyon</b><span>Comms relay · Orbit, 640 km</span><em>Nov 03</em></li><li class="bad"><b>Brackish</b><span>Cargo test · Fell short at 71 km</span><em>Oct 26</em></li></ul></section>
   <section class="sec" aria-labelledby="mp"><h2 id="mp">Mission planner</h2>
    <div class="mp-fields">
     <label for="mission-destination">Destination</label>
@@ -507,6 +505,7 @@ body:has(#app.ws) #ref{display:none}
     <label class="f"><span>Default material</span><select id="wsMat"></select></label>
     <h4>Parts, top to bottom</h4><ul id="wsList"></ul>
     <div class="ws-line"><select id="wsAddKind" aria-label="Part type"></select><button id="wsAdd" class="pri">Add</button></div>
+    <h4>Versions</h4><div class="ws-line"><input id="wsVName" type="text" maxlength="40" placeholder="Name this version" aria-label="Version name"><button id="wsVSave" class="pri">Save</button></div><ul id="wsVers"></ul>
     <div class="ws-line"><button id="wsExport" style="flex:1">Export</button><label class="ws-imp"><button type="button" style="width:100%" onclick="this.nextElementSibling.click()">Import</button><input id="wsImport" type="file" accept=".json,application/json" hidden></label></div>
    </aside>
    <div id="wsMain">
@@ -521,7 +520,7 @@ body:has(#app.ws) #ref{display:none}
 
   <div id="hero"><div class="wtabs" id="wtabs"></div>
    <div class="hero-main"><div class="eyebrow" id="hEye"></div><div class="serif-line"><em>Launch</em> from</div><h2 id="hTitle"></h2><p class="copy" id="hCopy"></p>
-    <div class="cta-row"><button class="cta" data-pk="open">Plan mission <span class="arr" aria-hidden="true">→</span></button><button class="cta ghost" data-view="build">Open the builder</button><button class="cta ghost" data-view="workshop">3D Workshop</button><button class="cta ghost" data-ag="open">Agent Build</button></div></div>
+    <div class="cta-row"><button class="cta" data-view="workshop">3D Workshop <span class="arr" aria-hidden="true">→</span></button><button class="cta ghost" data-ag="open">Agent Build</button></div></div>
    <div class="strip" id="hStrip"></div></div>
   <canvas id="gl" aria-label="Interactive 3D rocket. Drag to orbit, scroll to zoom."></canvas>
   <div class="ov" id="hudTL">

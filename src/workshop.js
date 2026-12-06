@@ -244,8 +244,11 @@ const WS=(function(){
    [1,-1].forEach(sd=>F.push({v:poly.map(q=>P(q[0],q[1],sd)),pid:pid,col:col,kind:'fin'}));
    for(let j=0;j<4;j++){const a=poly[j],b=poly[(j+1)%4];F.push({v:[P(a[0],a[1],1),P(b[0],b[1],1),P(b[0],b[1],-1),P(a[0],a[1],-1)],pid:pid,col:col,kind:'fin'});}}
   return F;}
+ const MATCOL={'al-standard':'#d9dde6','al-lithium':'#bcd6ee','steel':'#8f98a3','titanium':'#b8a98c','cfrp':'#454b57','printed':'#c3b0e4','reclaimed':'#c49f78',custom:'#e0c36a'};
+ const SKIN={tank:1,nose:1,decoupler:1,booster:1,fin:1};
+ function colorOf(d,p){return SKIN[p.kind]?(MATCOL[p.mat||d.mat]||KINDS[p.kind].color):KINDS[p.kind].color;}
  function mesh(d,seg){seg=seg||28;const A=analyze(d),rows=A.rows,F=[];
-  rows.forEach(w=>{const p=w.p,col=KINDS[p.kind].color;
+  rows.forEach(w=>{const p=w.p,col=colorOf(d,p);
    if(!w.side){F.push.apply(F,revFaces(profileOf(p),w.y0,seg,0,0,p.kind,p.id,col));}
    else if(p.kind==='fin'){F.push.apply(F,finFaces(p,bodyRadius(rows,p.lift+p.root*.5)||A.Rref,p.id,col));}
    else if(p.kind==='booster'){const g=engineGeom(p.rt,p.eps),ymid=p.lift+g.L+p.L/2,rad=(bodyRadius(rows,ymid)||A.Rref)+p.r+.01;
@@ -255,7 +258,7 @@ const WS=(function(){
      F.push.apply(F,revFaces(noseProfile('ogive',p.r,2.4*p.r),p.lift+g.L+p.L,18,ox,oz,'booster',p.id,col));}}});
   return {faces:F,height:A.height,Rmax:A.Rmax};}
 
- const api={KINDS,SHAPES,LIMITS,TEMPLATES,mk,sanitize,layout,analyze,fly,mesh,profileOf,lengthOf,engineGeom,matOf,bodyRadius,clamp};
+ const api={colorOf,MATCOL,KINDS,SHAPES,LIMITS,TEMPLATES,mk,sanitize,layout,analyze,fly,mesh,profileOf,lengthOf,engineGeom,matOf,bodyRadius,clamp};
  return api;
 })();
 if(typeof module!=='undefined')module.exports=WS;

@@ -64,3 +64,6 @@ body:has(#agent:not([hidden])) #app,body:has(#agent:not([hidden])) #app.hero{gri
 .ag-src-list{display:flex;flex-direction:column;gap:4px}
 .ag-src-list a{font:500 11px/1.4 var(--mono);color:var(--cyan);text-decoration:none;word-break:break-all}
 .ag-src-list a:hover{text-decoration:underline}
+
+.ag-report.ok{border-color:var(--ok);background:rgba(94,230,168,.08)}.ag-report.ok h4{color:var(--ok)}
+.ag-report.fail{border-color:var(--bad);background:rgba(255,93,115,.08)}.ag-report.fail h4{color:var(--bad)}
