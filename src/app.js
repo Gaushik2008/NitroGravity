@@ -98,9 +98,9 @@ function buildRocket(b){
   tag(heavy?'booster-heavy':'booster-side',bg);o.boosters.push({g:bg,x:x,flame:fl});
  });
  const ns=b.counts['solar-wing']||0;
- for(let j=0;j<ns;j++){const s=j===0?1:-1;const w=new THREE.Group();w.add(mesh(new THREE.CylinderGeometry(.05,.05,.55,10),dark,0,3.3,s*.82)).rotation.x=Math.PI/2;
+ for(let j=0;j<ns;j++){const s=j===0?1:-1;const w=new THREE.Group();w.position.z=s*.82;/* hinge on the hull: the wing unfolds outward from here and stays attached */w.add(mesh(new THREE.CylinderGeometry(.05,.05,.55,10),dark,0,3.3,0)).rotation.x=Math.PI/2;
   if(!_ptex){_ptex=panelTex();_ptex.encoding=THREE.sRGBEncoding;}
-  for(let i=0;i<3;i++){const zc=s*(1.45+i*.7);w.add(mesh(new THREE.BoxGeometry(1.06,.03,.66),gold,0,3.29,zc));w.add(mesh(new THREE.BoxGeometry(.98,.04,.58),new THREE.MeshStandardMaterial({map:_ptex,roughness:.25,metalness:.7,emissive:0x061a33}),0,3.31,zc));}
+  for(let i=0;i<3;i++){const zc=s*(1.45+i*.7);w.add(mesh(new THREE.BoxGeometry(1.06,.03,.66),gold,0,3.29,zc-s*.82));w.add(mesh(new THREE.BoxGeometry(.98,.04,.58),new THREE.MeshStandardMaterial({map:_ptex,roughness:.25,metalness:.7,emissive:0x061a33}),0,3.31,zc-s*.82));}
   tag('solar-wing',w);}
  if(b.counts.rtg){const w=new THREE.Group();w.add(mesh(new THREE.CylinderGeometry(.14,.14,1.0,20),gold,.42,1.7,.42));for(let i=0;i<5;i++)w.add(mesh(new THREE.CylinderGeometry(.22,.22,.03,20),dark,.42,1.3+i*.2,.42));w.add(mesh(new THREE.CylinderGeometry(.04,.04,.4,8),dark,.3,1.7,.3));tag('rtg',w);}
  const ok=(evalBuild(b).power>0);
@@ -332,7 +332,7 @@ function tick(dt){
   if(fl.phase==='done'||fl.phase==='crash'||fl.phase==='breakup'){break;}}}
  flushEv();updHUD();
  let th=0;if(fl.phase==='burn'&&fl.thrusting)th=.7;if(fl.phase==='shake')th=.45;setRumble(th);
- if(fl.phase==='crash'||fl.phase==='breakup'){if(!exploded){exploded=true;if(rkGroup)rkGroup.visible=false;explode(rkx,rky,rkz,260);blip(70,.9,'sawtooth',.08);}}
+ if(fl.phase==='crash'||fl.phase==='breakup'){if(!exploded){exploded=true;if(rkGroup){/* wings break off and keep flying instead of vanishing with the hull */if(rk&&rk.parts['solar-wing'])rk.parts['solar-wing'].forEach(w=>{if(!w.visible)return;const sg=Math.sign(w.position.z)||1;scene.add(w);shed(w,rkx,rky,rkz+sg*.82,0,1,sg*6,sg*2,.8);});rkGroup.visible=false;}explode(rkx,rky,rkz,260);blip(70,.9,'sawtooth',.08);}}
  if(fl.phase==='done'||fl.phase==='crash'||fl.phase==='breakup')endFlight();
 }
 function flushEv(){if(!fl||!fl.newEvents)return;fl.newEvents.forEach(s=>{const cls=/lost|fail|crash|below/i.test(s)?'bad':/Apogee|Liftoff/.test(s)?'ok':'';logEv(s,cls,fl.t);announce(s);if(/separation|jettison|cutoff|Max-Q/i.test(s))banner(s);});fl.newEvents.length=0;}
