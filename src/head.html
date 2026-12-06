@@ -408,6 +408,10 @@ button:disabled{filter:saturate(.65)}
 #ws input[type=text],#ws input[type=number],#ws select{width:100%;min-height:36px;background:var(--surface2);border:1px solid var(--line2);border-radius:10px;color:var(--text);font:500 13px var(--sans);padding:0 10px}
 #ws input:focus-visible,#ws select:focus-visible,#ws button:focus-visible{outline:2px solid var(--thrust);outline-offset:1px}
 #wsName{font:500 16px var(--serif)!important}
+.ws-note{margin:0;font-size:12px;line-height:1.45;color:var(--muted)}.ws-note:empty{display:none}.ws-note.bad{color:var(--bad)}
+.ws-imgpan{display:flex;flex-direction:column;gap:8px;padding:10px;border:1px solid var(--line);border-radius:12px;background:rgba(255,255,255,.03)}.ws-imgpan[hidden]{display:none}
+.ws-imgpan canvas{width:100%;height:auto;border-radius:8px;background:#fff}.ws-imglen{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted)}.ws-imglen input{min-height:36px}
+#wsImgSum{font-size:12px;line-height:1.5}
 .ws-line{display:flex;gap:8px}.ws-line select{flex:1;min-width:0}
 #ws button{font:600 13px var(--sans);min-height:36px;padding:0 12px;border-radius:10px;border:1px solid var(--line2);background:var(--surface2);color:var(--text);transition:background .15s,border-color .15s}
 #ws button:hover:not(:disabled){background:#1a2334;border-color:#3a4760}#ws button:disabled{opacity:.4;cursor:not-allowed}
@@ -490,6 +494,14 @@ body:has(#app.ws) #ref{display:none}
     <div class="ws-line"><select id="wsAddKind" aria-label="Part type"></select><button id="wsAdd" class="pri">Add</button></div>
     <h4>Versions</h4><div class="ws-line"><input id="wsVName" type="text" maxlength="40" placeholder="Name this version" aria-label="Version name"><button id="wsVSave" class="pri">Save</button></div><ul id="wsVers"></ul>
     <div class="ws-line"><button id="wsExport" style="flex:1">Export</button><label class="ws-imp"><button type="button" style="width:100%" onclick="this.nextElementSibling.click()">Import</button><input id="wsImport" type="file" accept=".json,application/json" hidden></label></div>
+    <div class="ws-line"><label class="ws-imp" style="flex:1"><button type="button" id="wsImgBtn" style="width:100%" onclick="this.nextElementSibling.click()">Import image</button><input id="wsImg" type="file" accept="image/*" hidden></label></div>
+    <p id="wsImgMsg" class="ws-note" role="status"></p>
+    <div id="wsImgPan" class="ws-imgpan" hidden>
+     <canvas id="wsImgCv" aria-label="Rocket regions detected in your image: body in blue, fins in orange"></canvas>
+     <div id="wsImgSum"></div>
+     <label class="ws-imglen">Rocket length, nose to tail (m)<input id="wsImgLen" type="number" min="1" max="40" step="0.1"></label>
+     <div class="ws-line"><button id="wsImgBuild" class="pri" style="flex:1">Build this rocket</button><button id="wsImgCancel">Cancel</button></div>
+    </div>
    </aside>
    <div id="wsMain">
     <canvas id="wsCv" tabindex="0" aria-label="3D rocket bench. Drag to orbit, scroll to zoom, click a part to select it, drag the orange handles to resize."></canvas>

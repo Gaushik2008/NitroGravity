@@ -28,7 +28,7 @@ function stopRumble(){if(rumble){try{rumble.s.stop();}catch(e){}rumble=null;}}
 const cv=$('#gl');
 let R=null,scene,camera,rocketRoot,rkGroup,rk=null,planet,atmo,stars,points,sunL;
 const cam={az:.7,pol:1.32,dist:17,tx:0,ty:3.2,tz:0,user:0,dragging:false};
-const tweens=[],debris=[];let coreDone=false,fairDone=false,deployT=-1,banT=null;
+const tweens=[],debris=[];let dbPrev=0;let coreDone=false,fairDone=false,deployT=-1,banT=null;
 function shed(g,x,y,z,vx,vy,vz,rx,rz){scene.add(g);debris.push({g:g,x:x,y:y,z:z,vx:vx,vy:vy,vz:vz,rx:rx,rz:rz,t:0});}
 function banner(t){const b=$('#banner');b.textContent=t;b.hidden=false;b.classList.remove('show');void b.offsetWidth;b.classList.add('show');clearTimeout(banT);banT=setTimeout(()=>{b.hidden=true;},3200);}
 const NP=800,P={pos:new Float32Array(NP*3),col:new Float32Array(NP*3),vel:new Float32Array(NP*3),base:new Float32Array(NP*3),life:new Float32Array(NP),max:new Float32Array(NP),i:0};
@@ -204,7 +204,12 @@ function frame3D(dt){
  // tweens
  for(let i=tweens.length-1;i>=0;i--){const t=tweens[i];t.t+=dt;const u=clamp(t.t/t.d,0,1),k=1-Math.pow(1-u,3);t.o.position.y=t.from*(1-k);if(u>=1){t.o.position.y=0;tweens.splice(i,1);}}
  // debris
- for(let i=debris.length-1;i>=0;i--){const d=debris[i];d.t+=dt;d.vy-=9.8*dt*3;d.x+=d.vx*dt;d.y+=d.vy*dt;d.z+=d.vz*dt;d.g.position.set(d.x,d.y,d.z);d.g.rotation.z+=d.rz*dt;d.g.rotation.x+=d.rx*dt;if(d.t>7){scene.remove(d.g);debris.splice(i,1);}}
+ const dky=rky-dbPrev;dbPrev=rky;const inSpace=fl&&fl.y>90000;
+ /* Detached parts stay in the scene until the flight is reset. In the atmosphere they fall away; in space there is no
+    gravity or drag, so they keep the rocket's altitude and drift apart slowly, tumbling, where the camera can see them. */
+ for(let i=debris.length-1;i>=0;i--){const d=debris[i];d.t+=dt;
+  if(inSpace){const k=Math.exp(-.45*dt);d.vx*=k;d.vz*=k;d.vy*=k;d.y+=dky;}else d.vy-=9.8*dt*3;
+  d.x+=d.vx*dt;d.y+=d.vy*dt;d.z+=d.vz*dt;d.g.position.set(d.x,d.y,d.z);d.g.rotation.z+=d.rz*dt*(inSpace?.5:1);d.g.rotation.x+=d.rx*dt*(inSpace?.5:1);}
  // rocket pose
  let jx=0,jz=0;
  if(mode==='flight'&&fl&&fl.phase==='shake'&&!RM){const amp=.12+.5*clamp((1.2-fl.d.twr)/.3,0,1);jx=(Math.random()-.5)*amp;jz=(Math.random()-.5)*amp;shake=amp;}else shake=0;
@@ -382,7 +387,7 @@ function showDeb(){
   +'<div class="grid2">'+gates+asc+'</div>'
   +(samples.length>2?'<div class="charts">'+chart('Altitude','km','alt')+chart('Velocity','m/s','v')+'</div>':'')
   +'<div><h3 style="font:600 12px var(--display);letter-spacing:.16em;text-transform:uppercase;color:var(--muted);margin:0 0 8px">'+(allOk?'Make it cheaper, faster or more efficient':'What to change')+'</h3><div class="list">'+fixes+'</div></div>'
-  +'<div class="row"><button class="btn pri" data-deb="rebuild">Rebuild this design</button><button class="btn" data-deb="reset">Reset to starter</button><button class="btn" data-deb="replay">Launch again</button></div></div>';
+  +'<div class="row"><button class="btn pri" data-deb="rebuild">Rebuild this design</button><button class="btn" data-deb="replay">Launch again</button></div></div>';
  el.hidden=false;el.scrollTop=0;const f=$('[data-deb=rebuild]',el);if(f)f.focus({preventScroll:true});announce(head);
 }
 function closeDeb(){clearTimeout(debTimer);$('#deb').hidden=true;}
@@ -646,7 +651,6 @@ document.addEventListener('click',e=>{
  if(t.dataset.pause){paused=!paused;renderSpeed();return;}
  if(t.dataset.apply!==undefined){const a=(window._adv||[])[+t.dataset.apply];if(a){backToBuild();setBuild(clone(a.b),null,a.label);}return;}
  if(t.dataset.deb==='rebuild'){backToBuild();return;}
- if(t.dataset.deb==='reset'){backToBuild();setBuild(fresh(),null,'Reset to starter build');return;}
  if(t.dataset.deb==='replay'){backToBuild();launch();return;}
  if(t.id==='launch')return launch();
  if(t.id==='undo'&&hist.length&&mode==='build'){redo.push(clone(build));build=hist.pop();onChange(null,'Undo');return;}

@@ -17,6 +17,7 @@ const out = head + '\n' + rd('agent.html') +
   '<script>\n' + rd('agent-core.js') + '\n</script>\n' +
   '<script>\n' + app + '\n</script>\n' +
   '<script>\n' + rd('agent-ui.js') + '\n</script>\n' +
+  '<script>\n' + rd('rocketimg.js') + '\n</script>\n' +
   '<script>\n' + rd('wsview.js') + '\n</script>\n';
 fs.writeFileSync('index.html', out);
 console.log('index.html written, ' + Math.round(out.length / 1024) + ' KB');
