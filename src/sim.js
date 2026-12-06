@@ -1,6 +1,7 @@
 'use strict';
-const G0=9.81, RE=6371000, TARGET_ALT=100000, DT=0.05;
-const WORLDS={earth:{n:'Earth',g:9.81,R:6371000,rho:1.225,H:8500},moon:{n:'Moon',g:1.62,R:1737400,rho:0,H:1000},mars:{n:'Mars',g:3.71,R:3389500,rho:.02,H:11100}};
+/* G0 is standard gravity, 9.80665 m/s^2 (the value that defines specific impulse in seconds). It is also Earth's surface gravity. */
+const G0=9.80665, RE=6371000, TARGET_ALT=100000, DT=0.05;
+const WORLDS={earth:{n:'Earth',g:9.80665,R:6371000,rho:1.225,H:8500},moon:{n:'Moon',g:1.62,R:1737400,rho:0,H:1000},mars:{n:'Mars',g:3.71,R:3389500,rho:.02,H:11100}};
 /* Competition rules, taken verbatim from README.md and docs/BUILD_PROMPT.md section 2:
    TWR >= 1.2, cost <= $1,000,000, launch mass <= 5,000 kg, net power > 0, and a 3 g liftoff
    load that plain aluminium survives. This object is the one authoritative source; the mission
@@ -144,7 +145,7 @@ function numOr(v,d){v=parseFloat(String(v).replace(/[^0-9.]/g,''));return isFini
 function recommend(m){
  const D=DESTS[m.dest]||DESTS.leo,P=PURPS[m.purp]||null;
  const payload=numOr(m.payload,P?P.pl:500),budget=numOr(m.budget,DEFAULT_BUDGET);
- const g0=9.81,loss=1500;
+ const g0=G0,loss=1500;
  // choose fuel by energy needed
  const hi=D.dv>=11.5;const up=hi?'lh2':'kerolox',lo=D.dv>=9.6||m.purp==='crew'?'kerolox':'kerolox';
  const boost='solid';
@@ -198,6 +199,58 @@ function evalBuild(b){
  const allPass=Object.values(gates).every(g=>g.pass);
  return {mass,cost,thrust,power,twr,loadG,world:b.world||'earth',hours,days,payload,limit,gates,allPass};
 }
+
+/* ---------- engineering primitives (SI units) ----------
+   Each returns null for inputs that are not physically meaningful, so callers can show an error instead of a number. */
+const fin=x=>typeof x==='number'&&isFinite(x);
+function twrOf(thrustN,massKg,g){ if(!(fin(thrustN)&&thrustN>=0&&fin(massKg)&&massKg>0&&fin(g)&&g>0)) return null; return thrustN/(massKg*g); }
+function deltaVIdeal(isp,m0,m1){ if(!(fin(isp)&&isp>0&&fin(m0)&&fin(m1)&&m1>0&&m0>=m1)) return null; return isp*G0*Math.log(m0/m1); }
+function massFlow(thrustN,isp){ if(!(fin(thrustN)&&thrustN>=0&&fin(isp)&&isp>0)) return null; return thrustN/(isp*G0); }
+function gravityAt(W,altM){ if(!(W&&fin(W.g)&&fin(W.R)&&W.R>0&&fin(altM)&&altM>=0)) return null; return W.g*Math.pow(W.R/(W.R+altM),2); }
+function netPower(genKW,drawKW){ if(!(fin(genKW)&&fin(drawKW)&&genKW>=0&&drawKW>=0)) return null; return genKW-drawKW; }
+/* Documented limits of the flight model, shown next to the validation report. */
+const MODEL_ASSUMPTIONS=[
+ 'Vertical, one-dimensional ascent. No pitch-over, so reaching 100 km is not an orbit: orbital speed is never modelled.',
+ 'Thrust is constant per engine (no sea-level to vacuum Isp change). Isp is a fixed number per part.',
+ 'Drag uses a constant Cd*A of 1.0 m^2 and an exponential atmosphere. Vehicle shape is not modelled.',
+ 'Gravity falls off as 1/r^2 with altitude. Earth rotation and oblateness are ignored.',
+ 'Fixed time step of 0.05 s with semi-implicit (symplectic) Euler integration: first-order accurate, so results carry a small discretisation error.',
+ 'On stage separation the core engine section keeps 45% of its dry mass. That fraction is a modelling choice, not a measurement.',
+ 'Costs and masses are the challenge game\'s own catalogue values, not market prices.'];
+/* Live validation: each case is compared with an independently derived reference number. */
+function validationReport(){
+ const rows=[];const add=(name,exp,act,tol,unit,note)=>{const ok=fin(act)&&Math.abs(act-exp)<=tol;rows.push({name,expected:exp,actual:act,tol,unit,pass:!!ok,note:note||''});};
+ const addBool=(name,expText,actText,ok,note)=>rows.push({name,expected:expText,actual:actText,tol:'exact',unit:'',pass:!!ok,note:note||''});
+ add('Thrust-to-weight, 30 kN on 2000 kg at 9.80665 m/s^2',1.5296,twrOf(30000,2000,G0),.0001,'','30000 / (2000 x 9.80665)');
+ add('Ideal delta-v, Isp 300 s, mass ratio 2',2039.2,deltaVIdeal(300,2000,1000),.1,'m/s','300 x 9.80665 x ln 2');
+ add('Propellant mass flow, 30 kN at Isp 360 s',8.4975,massFlow(30000,360),.0005,'kg/s','30000 / (360 x 9.80665)');
+ add('Gravity at 100 km altitude (Earth)',9.5059,gravityAt(WORLDS.earth,100000),.0005,'m/s^2','9.80665 x (6371/6471)^2');
+ add('Net power, 3.0 kW generated, 1.5 kW drawn',1.5,netPower(3,1.5),1e-9,'kW','');
+ const bad=[twrOf(1000,0,9.8),twrOf(-1,10,9.8),deltaVIdeal(300,500,1000),deltaVIdeal(300,1000,0),massFlow(1000,0),gravityAt(WORLDS.earth,-5),twrOf(NaN,10,9.8)];
+ addBool('Invalid inputs are rejected, not turned into numbers','7 of 7 rejected',bad.filter(x=>x===null).length+' of 7 rejected',bad.every(x=>x===null),'zero mass, negative thrust, m0 < m1, m1 = 0, zero Isp, negative altitude, NaN');
+ // Catalogue sums versus evalBuild, for the built-in example B.
+ const B=Object.assign({world:'earth',budget:DEFAULT_BUDGET},EXAMPLES.B);const d=evalBuild(B);
+ let m=0,c=0,pw=0,th=0;for(const p of PARTS){const n=count(B,p.id);if(!n)continue;const mm=matFor(B,p);m+=n*(p.dry*mm.m+p.prop);c+=n*p.cost*mm.c;pw+=n*p.power;th+=n*p.thrust;}
+ add('Build mass equals the sum of part masses (example B)',m,d.mass,1e-6,'kg','independent re-sum of the catalogue');
+ add('Build cost equals the sum of part costs (example B)',c,d.cost,1e-6,'$','independent re-sum of the catalogue');
+ add('Net power equals generation minus draw (example B)',pw,d.power,1e-9,'kW','independent re-sum of the catalogue');
+ add('Build thrust-to-weight uses total thrust over weight (example B)',th/(m*G0),d.twr,1e-9,'','');
+ // Flight in zero gravity and no air: the simulation must reproduce the ideal rocket equation.
+ const f=newFlight({counts:{},mat:'al-standard',crew:4,world:'earth',budget:DEFAULT_BUDGET});
+ f.W={n:'Test vacuum',g:0,R:1e12,rho:0,H:1000};f.phase='burn';
+ const m0=fmass(f),prop0=f.core.prop,isp=f.core.isp;let minProp=Infinity,n=0,thrustAfter=0;
+ while(!f.meco&&n++<200000){stepFlight(f);minProp=Math.min(minProp,f.core.prop);}
+ const m1=fmass(f);
+ add('Zero-g flight: simulated delta-v matches the rocket equation',deltaVIdeal(isp,m0,m1),f.v,deltaVIdeal(isp,m0,m1)*.005,'m/s','0.5% tolerance for the 0.05 s step');
+ add('Mass conservation: launch mass minus burned propellant equals final mass',m0-prop0,m1,1e-6,'kg','');
+ for(let i=0;i<40;i++){stepFlight(f);thrustAfter+=f.thrusting?1:0;}
+ addBool('Fuel depletion: propellant never negative and thrust stops at zero','prop >= 0, no thrust after cutoff','min prop '+minProp.toFixed(3)+' kg, thrusting steps after cutoff '+thrustAfter,minProp>=0&&thrustAfter===0,'');
+ // Reproducibility and stability of the real flight.
+ const r1=runHeadless(Object.assign({world:'earth',budget:DEFAULT_BUDGET},EXAMPLES.B)),r2=runHeadless(Object.assign({world:'earth',budget:DEFAULT_BUDGET},EXAMPLES.B));
+ addBool('Same build flown twice gives identical results',r1.maxY.toFixed(6)+' m',r2.maxY.toFixed(6)+' m',r1.maxY===r2.maxY&&r1.t===r2.t,'deterministic: no random numbers in the flight model');
+ addBool('Real flight stays finite and non-negative (example B)','finite altitude, speed, propellant',[r1.y,r1.v,r1.core.prop].map(x=>x.toFixed(1)).join(' / '),[r1.y,r1.v,r1.core.prop,r1.maxY].every(fin)&&r1.core.prop>=0,'');
+ return rows;
+}
 function newFlight(b){
  const d=evalBuild(b); const mmc=matFor(b,PBY['core-stage']);
  let staticDry=0; const boosters=[];
@@ -207,7 +260,7 @@ function newFlight(b){
    else if(p.id!=='core-stage') staticDry+=p.dry*mm.m;
   }}
  return {W:WORLDS[b.world||'earth'],d,t:0,y:0,v:0,maxY:0,maxQ:0,q:0,a:0,staticDry,
-  core:{dry:450*mmc.m,prop:1350,thrust:30000,isp:360},boosters,
+  core:{dry:PBY['core-stage'].dry*mmc.m,prop:PBY['core-stage'].prop,thrust:PBY['core-stage'].thrust,isp:PBY['core-stage'].isp},boosters,
   phase:d.gates.twr.pass?'burn':'shake',events:[],outcome:null,mq:false,liftoff:false,meco:false,thrusting:false,jett:[]};
 }
 function fmass(f){ let m=f.staticDry+f.core.dry+f.core.prop; for(const b of f.boosters) if(b.attached) m+=b.dry+b.prop; return m; }
@@ -346,4 +399,4 @@ const EXAMPLES={
  B:{name:'B · Clean orbit',counts:{camera:1,'solar-wing':1,'booster-side':1},mat:'al-standard',crew:4},
  C:{name:'C · Heavy hauler',counts:{'booster-heavy':2,radar:1,spectrometer:1,'solar-wing':1,rtg:1},mat:'al-standard',crew:4}
 };
-if(typeof module!=='undefined') module.exports={suitAll,LIM,G0,TARGET_ALT,DT,recommend,DESTS,PURPS,FUELS,PROPS,suitability,blend,setCustom,USES,WORLD_TIP,CONST,DEF_COMP,DEFAULT_BUDGET,WORLDS,improve,neighbors,evalBuild,runHeadless,advise,EXAMPLES,MATS,userMaterial,validateUserMaterial,PARTS,efficiency,failures,newFlight,stepFlight,idealDeltaV,vehicleReport,gateReport,COMPETITION,DRAG_CDA};
+if(typeof module!=='undefined') module.exports={suitAll,LIM,G0,TARGET_ALT,DT,recommend,DESTS,PURPS,FUELS,PROPS,suitability,blend,setCustom,USES,WORLD_TIP,CONST,DEF_COMP,DEFAULT_BUDGET,WORLDS,improve,neighbors,evalBuild,runHeadless,advise,EXAMPLES,MATS,userMaterial,validateUserMaterial,PARTS,efficiency,failures,newFlight,stepFlight,idealDeltaV,vehicleReport,gateReport,COMPETITION,DRAG_CDA,twrOf,deltaVIdeal,massFlow,gravityAt,netPower,validationReport,MODEL_ASSUMPTIONS};

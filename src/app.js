@@ -438,6 +438,26 @@ function showDeb(){
   +'<div class="row"><button class="btn pri" data-deb="rebuild">Rebuild this design</button><button class="btn" data-deb="replay">Launch again</button></div></div>';
  el.hidden=false;el.scrollTop=0;const f=$('[data-deb=rebuild]',el);if(f)f.focus({preventScroll:true});announce(head);
 }
+/* ---------- engineering validation report ---------- */
+function fmtV(v){return typeof v==='number'?(Math.abs(v)>=1000?v.toFixed(1):String(+v.toPrecision(7))):String(v);}
+function openValidation(){
+ const dlg=$('#valDlg');dlg.textContent='';const rows=validationReport();const bad=rows.filter(r=>!r.pass).length;
+ const box=document.createElement('div');box.className='val-box';
+ const mk=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e;};
+ const close=mk('button','val-x','Close');close.addEventListener('click',closeValidation);box.appendChild(close);
+ const h=mk('h2',null,'Engineering validation');h.id='valT';box.appendChild(h);
+ box.appendChild(mk('p',null,'These checks run in your browser, on the same functions the simulator uses, against reference values worked out by hand. They test the implemented model against textbook equations. They do not validate it against real launch data.'));
+ box.appendChild(mk('div','val-sum '+(bad?'bad':'good'),bad?bad+' of '+rows.length+' checks FAILED':'All '+rows.length+' checks passed'));
+ const t=mk('table','val-t');const hd=mk('tr');['Check','Expected','Actual','Tolerance','Result'].forEach(x=>hd.appendChild(mk('th',null,x)));t.appendChild(hd);
+ rows.forEach(r=>{const tr=mk('tr');const c0=mk('td',null,r.name+(r.note?'  ('+r.note+')':''));
+  tr.appendChild(c0);tr.appendChild(mk('td',null,fmtV(r.expected)+(r.unit?' '+r.unit:'')));tr.appendChild(mk('td',null,fmtV(r.actual)+(r.unit&&typeof r.actual==='number'?' '+r.unit:'')));
+  tr.appendChild(mk('td',null,typeof r.tol==='number'?'± '+fmtV(r.tol):r.tol));tr.appendChild(mk('td',r.pass?'p':'f',r.pass?'PASS':'FAIL'));t.appendChild(tr);});
+ box.appendChild(t);box.appendChild(mk('h2',null,'Model assumptions and limits'));
+ const ul=mk('ul');MODEL_ASSUMPTIONS.forEach(x=>ul.appendChild(mk('li',null,x)));box.appendChild(ul);
+ dlg.appendChild(box);dlg.hidden=false;close.focus();}
+function closeValidation(){const d=$('#valDlg');d.hidden=true;const b=$('#valBtn');if(b)b.focus();}
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#valDlg').hidden)closeValidation();});
+document.addEventListener('click',e=>{const d=$('#valDlg');if(e.target===d)closeValidation();if(e.target.closest&&e.target.closest('[data-val]'))openValidation();});
 function closeDeb(){clearTimeout(debTimer);$('#deb').hidden=true;}
 function backToBuild(){closeDeb();mode='build';fl=null;exploded=false;visAlt=0;rky=0;if(R){debris.forEach(d=>scene.remove(d.g));debris.length=0;P.life.fill(0);rebuildRocket();rkGroup.visible=true;coreDone=fairDone=false;deployT=-1;}
  $('#log').innerHTML='';$('#tele').hidden=true;$('#speedRow').hidden=true;$('#count').hidden=true;$('#launch').hidden=false;$('#hint').textContent='Drag to orbit · Scroll to zoom · L to launch';setStatus('Build');cam.dist=17;cam.pol=1.32;cam.user=0;stopRumble();setLocked(false);}
