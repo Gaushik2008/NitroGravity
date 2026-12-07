@@ -8,6 +8,20 @@ chk('rocket equation: equal masses give zero delta-v',S.deltaVIdeal(300,1000,100
 chk('gravity at surface equals surface g',S.gravityAt(S.WORLDS.moon,0)===1.62);
 chk('Moon has no atmosphere in the model',S.WORLDS.moon.rho===0);
 chk('net power refuses negative generation',S.netPower(-1,1)===null);
+// Part counts are never trusted: hostile values collapse to a legal whole number instead of hanging, going negative or poisoning results with NaN.
+{const base=()=>({counts:Object.assign({},S.EXAMPLES.B.counts),mat:'al-standard',crew:4,world:'earth',budget:1e6});
+ const withN=(id,v)=>{const b=base();b.counts[id]=v;return b;};
+ const lim=S.PARTS.find(p=>p.id==='booster-side').max;
+ const none=S.evalBuild(withN('booster-side',0));
+ for(const [label,v,exp] of [['Infinity',Infinity,lim],['1e9',1e9,lim],['NaN',NaN,0],['"abc"','abc',0],['-1',-1,0],['0.5',.5,0],['null',null,0],['"3" (text number)','3',lim]]){
+  const b=withN('booster-side',v);const t0=Date.now();const d=S.evalBuild(b);const r=S.runHeadless(b);
+  chk('count '+label+' becomes '+exp+' and the flight terminates',S.count(b,'booster-side')===exp&&Number.isFinite(d.mass)&&Number.isFinite(d.twr)&&Number.isFinite(r.maxY)&&Date.now()-t0<2000);}
+ chk('negative count adds no negative mass',S.evalBuild(withN('booster-side',-5)).mass===none.mass);
+ chk('half a booster is not a booster',S.evalBuild(withN('booster-side',.5)).mass===none.mass);
+ const both=base();both.counts['booster-side']=2;both.counts['booster-heavy']=2;
+ chk('side + heavy boosters never exceed 2 in total',S.count(both,'booster-side')+S.count(both,'booster-heavy')===2);
+ chk('missing counts object does not crash',S.count({},'camera')===0&&S.count(null,'camera')===0);
+ chk('normal builds are unchanged by sanitising',S.evalBuild(Object.assign(base(),{counts:S.EXAMPLES.B.counts})).mass===2900);}
 // Mission report must never turn a failed or unflown mission into a success.
 {const mkb=k=>Object.assign({world:'earth',budget:1e6},S.EXAMPLES[k]);
  const rep=k=>{const b=mkb(k);return S.missionReport(b,S.runHeadless(b),{name:k});};

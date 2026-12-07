@@ -84,7 +84,7 @@ function buildRocket(b){
  const wr=mesh(new THREE.TorusGeometry(.52,.02,6,40),dark,0,5.12,0);wr.rotation.x=Math.PI/2;cap.add(wr);
  cap.add(mesh(new THREE.SphereGeometry(.11,16,12),new THREE.MeshBasicMaterial({color:0x58d0f5}),0,5.5,.47));
  cap.add(mesh(new THREE.CylinderGeometry(.012,.012,.45,6),dark,0,7.2,0));
- const nb=(b.counts['booster-side']||0),nh=(b.counts['booster-heavy']||0);
+ const nb=count(b,'booster-side'),nh=count(b,'booster-heavy');
  const list=[];for(let i=0;i<nb;i++)list.push(false);for(let i=0;i<nh;i++)list.push(true);
  list.forEach((heavy,i)=>{
   const x=(i%2===0?-1:1)*(heavy?1.05:.95),r=heavy?.38:.27,h=heavy?3.8:3.2;
@@ -97,17 +97,17 @@ function buildRocket(b){
   const fl=flameMesh(r*.9,2.2);fl.position.y=0;bg.add(fl);
   tag(heavy?'booster-heavy':'booster-side',bg);o.boosters.push({g:bg,x:x,flame:fl});
  });
- const ns=b.counts['solar-wing']||0;
+ const ns=count(b,'solar-wing');
  for(let j=0;j<ns;j++){const s=j===0?1:-1;const w=new THREE.Group();w.position.z=s*.56;/* hinge sits on the hull surface (r .56); boom and panels unfold outward from it and stay attached */w.add(mesh(new THREE.CylinderGeometry(.05,.05,.64,10),dark,0,3.3,s*.32)).rotation.x=Math.PI/2;core.add(mesh(new THREE.BoxGeometry(.2,.14,.16),dark,0,3.3,s*.56));
   if(!_ptex){_ptex=panelTex();_ptex.encoding=THREE.sRGBEncoding;}
   for(let i=0;i<3;i++){const zc=s*(1.24+i*.7);w.add(mesh(new THREE.BoxGeometry(1.06,.03,.66),gold,0,3.29,zc-s*.56));w.add(mesh(new THREE.BoxGeometry(.98,.04,.58),new THREE.MeshStandardMaterial({map:_ptex,roughness:.25,metalness:.7,emissive:0x061a33}),0,3.31,zc-s*.56));}
   tag('solar-wing',w);}
- if(b.counts.rtg){const w=new THREE.Group();w.add(mesh(new THREE.CylinderGeometry(.14,.14,1.0,20),gold,.42,1.7,.42));for(let i=0;i<5;i++)w.add(mesh(new THREE.CylinderGeometry(.22,.22,.03,20),dark,.42,1.3+i*.2,.42));w.add(mesh(new THREE.CylinderGeometry(.04,.04,.4,8),dark,.3,1.7,.3));tag('rtg',w);}
+ if(count(b,'rtg')){const w=new THREE.Group();w.add(mesh(new THREE.CylinderGeometry(.14,.14,1.0,20),gold,.42,1.7,.42));for(let i=0;i<5;i++)w.add(mesh(new THREE.CylinderGeometry(.22,.22,.03,20),dark,.42,1.3+i*.2,.42));w.add(mesh(new THREE.CylinderGeometry(.04,.04,.4,8),dark,.3,1.7,.3));tag('rtg',w);}
  const ok=(evalBuild(b).power>0);
  const led=()=>new THREE.MeshBasicMaterial({color:ok?0x5ee6a8:0x553a3a});
- if(b.counts.camera){const w=new THREE.Group();w.add(mesh(new THREE.BoxGeometry(.28,.28,.28),dark,-.46,4.3,.46));const l=mesh(new THREE.CylinderGeometry(.1,.12,.2,20),M(0x0c0d10),-.57,4.3,.57);l.rotation.z=Math.PI/2;l.rotation.y=Math.PI/4;w.add(l);w.add(mesh(new THREE.SphereGeometry(.07,12,10),new THREE.MeshBasicMaterial({color:0x58d0f5}),-.63,4.3,.63));w.add(mesh(new THREE.SphereGeometry(.04,8,8),led(),-.4,4.48,.5));tag('camera',w);}
- if(b.counts.spectrometer){const w=new THREE.Group();w.add(mesh(new THREE.BoxGeometry(.3,.55,.3),M(0x3d6fa8,{metalness:.5}),.46,3.85,.46));w.add(mesh(new THREE.CylinderGeometry(.05,.05,.35,10),dark,.62,3.85,.62));w.add(mesh(new THREE.CylinderGeometry(.008,.008,.7,6),dark,.4,4.45,.4));w.add(mesh(new THREE.SphereGeometry(.04,8,8),led(),.46,4.17,.46));tag('spectrometer',w);}
- if(b.counts.radar){const w=new THREE.Group();const pts=[];for(let i=0;i<=8;i++){const r=i*.055;pts.push([Math.max(.002,r),r*r*1.9]);}const d=mesh(lathe(pts,28),M(0xdfe3ea,{metalness:.6,roughness:.3,side:THREE.DoubleSide}),-.62,3.6,-.62);d.rotation.z=Math.PI/2;d.rotation.y=Math.PI/4;w.add(d);w.add(mesh(new THREE.CylinderGeometry(.03,.03,.34,8),dark,-.5,3.6,-.5));w.add(mesh(new THREE.SphereGeometry(.04,8,8),led(),-.42,3.95,-.42));tag('radar',w);}
+ if(count(b,'camera')){const w=new THREE.Group();w.add(mesh(new THREE.BoxGeometry(.28,.28,.28),dark,-.46,4.3,.46));const l=mesh(new THREE.CylinderGeometry(.1,.12,.2,20),M(0x0c0d10),-.57,4.3,.57);l.rotation.z=Math.PI/2;l.rotation.y=Math.PI/4;w.add(l);w.add(mesh(new THREE.SphereGeometry(.07,12,10),new THREE.MeshBasicMaterial({color:0x58d0f5}),-.63,4.3,.63));w.add(mesh(new THREE.SphereGeometry(.04,8,8),led(),-.4,4.48,.5));tag('camera',w);}
+ if(count(b,'spectrometer')){const w=new THREE.Group();w.add(mesh(new THREE.BoxGeometry(.3,.55,.3),M(0x3d6fa8,{metalness:.5}),.46,3.85,.46));w.add(mesh(new THREE.CylinderGeometry(.05,.05,.35,10),dark,.62,3.85,.62));w.add(mesh(new THREE.CylinderGeometry(.008,.008,.7,6),dark,.4,4.45,.4));w.add(mesh(new THREE.SphereGeometry(.04,8,8),led(),.46,4.17,.46));tag('spectrometer',w);}
+ if(count(b,'radar')){const w=new THREE.Group();const pts=[];for(let i=0;i<=8;i++){const r=i*.055;pts.push([Math.max(.002,r),r*r*1.9]);}const d=mesh(lathe(pts,28),M(0xdfe3ea,{metalness:.6,roughness:.3,side:THREE.DoubleSide}),-.62,3.6,-.62);d.rotation.z=Math.PI/2;d.rotation.y=Math.PI/4;w.add(d);w.add(mesh(new THREE.CylinderGeometry(.03,.03,.34,8),dark,-.5,3.6,-.5));w.add(mesh(new THREE.SphereGeometry(.04,8,8),led(),-.42,3.95,-.42));tag('radar',w);}
  o.flame=flameMesh(.5,4);o.flame.position.y=.1;g.add(o.flame);
  return o;
 }
@@ -422,7 +422,7 @@ function endFlight(){
  flightLog.physicsAt=performance.now();flightLog.outcome=fl.outcome;rlAdd(fl.outcome);
  const o=fl.outcome;setStatus(o==='ORBIT'?'Orbit reached':o==='PAD_CRASH'?'Lost on pad':o==='BREAKUP'?'Structural failure':o==='POWER'?'Power failure':'Suborbital');
  if(o==='ORBIT'){blip(660,.2,'sine',.05);setTimeout(()=>blip(880,.3,'sine',.05),180);}
- if((o==='ORBIT'||o==='POWER')&&build.counts['solar-wing']){deployT=0;logEv('Solar arrays deployed','ok',fl.t);banner('Solar arrays deployed');}
+ if((o==='ORBIT'||o==='POWER')&&count(build,'solar-wing')){deployT=0;logEv('Solar arrays deployed','ok',fl.t);banner('Solar arrays deployed');}
  const wait=o==='ORBIT'||o==='POWER'?3600:1500;
  debTimer=setTimeout(showDeb,wait);
 }

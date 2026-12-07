@@ -806,7 +806,13 @@ function recommend(m){
 }
 const PBY={}; PARTS.forEach(p=>PBY[p.id]=p);
 function matFor(b,p){ if(!p.struct) return MATS['al-standard']; if(p.id==='core-stage'&&b.mat==='printed') return MATS['al-standard']; return MATS[b.mat]; }
-function count(b,id){ const p=PBY[id]; return p.fixed?1:(b.counts[id]||0); }
+/* Part counts can come from the UI, an imported file, the AI agent or a saved game, so they are never trusted.
+   A count is a whole number from 0 up to the part's own maximum. NaN, Infinity, negatives, text and fractions all collapse to a legal value,
+   and the two booster types together never exceed 2 (the same rule canAdd enforces). */
+function cleanCount(v,max){ const n=Math.floor(Number(v)); if(n!==n) return 0; return n>0?Math.min(n,max):0; }   // NaN -> 0, negatives -> 0, +Infinity and huge values -> the part's maximum
+function count(b,id){ const p=PBY[id]; if(p.fixed) return 1; const c=(b&&b.counts)||{};
+  if(p.booster){ const side=cleanCount(c['booster-side'],2); return id==='booster-side'?side:cleanCount(c['booster-heavy'],Math.max(0,2-side)); }
+  return cleanCount(c[id],p.max===undefined?1:p.max); }
 function evalBuild(b){
  let mass=0,cost=0,thrust=0,power=0,hours=0,payload=0,types=0;
  for(const p of PARTS){
@@ -1035,8 +1041,8 @@ function gateReport(b){
  return {world:W.n,rows:rows,allPass:rows.every(r=>r.pass),failing:rows.filter(r=>!r.pass).map(r=>r.id),d:d};
 }
 function clone(b){ return {counts:Object.assign({},b.counts),mat:b.mat,crew:b.crew,world:b.world||'earth',budget:b.budget||DEFAULT_BUDGET,comp:Object.assign({},b.comp||DEF_COMP)}; }
-function boosterTotal(b){ return (b.counts['booster-side']||0)+(b.counts['booster-heavy']||0); }
-function canAdd(b,id){ const p=PBY[id]; if(p.fixed) return false; if((b.counts[id]||0)>=p.max) return false; if(p.booster&&boosterTotal(b)>=2) return false; return true; }
+function boosterTotal(b){ return count(b,'booster-side')+count(b,'booster-heavy'); }
+function canAdd(b,id){ const p=PBY[id]; if(p.fixed) return false; if(count(b,id)>=p.max) return false; if(p.booster&&boosterTotal(b)>=2) return false; return true; }
 function efficiency(d,f){
  const mf=Math.min(1,(d.payload/d.mass)/.2);
  const ce=Math.max(0,1-d.cost/d.gates.budget.limit);
@@ -1051,8 +1057,8 @@ function failures(b){ const f=runHeadless(b); const d=f.d; const list=[]; for(co
 function neighbors(b){
  const cands=[];
  for(const p of PARTS){ if(p.fixed) continue;
-  if(canAdd(b,p.id)){ const c=clone(b); c.counts[p.id]=(c.counts[p.id]||0)+1; cands.push({b:c,label:'Add '+p.name}); }
-  if((b.counts[p.id]||0)>0){ const c=clone(b); c.counts[p.id]--; cands.push({b:c,label:'Remove '+p.name}); } }
+  if(canAdd(b,p.id)){ const c=clone(b); c.counts[p.id]=count(b,p.id)+1; cands.push({b:c,label:'Add '+p.name}); }
+  if(count(b,p.id)>0){ const c=clone(b); c.counts[p.id]=count(b,p.id)-1; cands.push({b:c,label:'Remove '+p.name}); } }
  for(const k in MATS){ if(k!==b.mat){ const c=clone(b); c.mat=k; cands.push({b:c,label:'Switch structure to '+MATS[k].n}); } }
  if(b.crew<10){ const c=clone(b); c.crew++; cands.push({b:c,label:'Hire one more crew member'}); }
  if(b.crew>4){ const c=clone(b); c.crew--; cands.push({b:c,label:'Release one crew member'}); }
@@ -1077,7 +1083,7 @@ const EXAMPLES={
  B:{name:'B · Clean orbit',counts:{camera:1,'solar-wing':1,'booster-side':1},mat:'al-standard',crew:4},
  C:{name:'C · Heavy hauler',counts:{'booster-heavy':2,radar:1,spectrometer:1,'solar-wing':1,rtg:1},mat:'al-standard',crew:4}
 };
-if(typeof module!=='undefined') module.exports={suitAll,LIM,G0,TARGET_ALT,DT,recommend,DESTS,PURPS,FUELS,PROPS,suitability,blend,setCustom,USES,WORLD_TIP,CONST,DEF_COMP,DEFAULT_BUDGET,WORLDS,improve,neighbors,evalBuild,runHeadless,advise,EXAMPLES,MATS,userMaterial,validateUserMaterial,PARTS,efficiency,failures,newFlight,stepFlight,idealDeltaV,vehicleReport,gateReport,COMPETITION,DRAG_CDA,twrOf,deltaVIdeal,massFlow,gravityAt,netPower,validationReport,MODEL_ASSUMPTIONS,missionReport,reportHTML};
+if(typeof module!=='undefined') module.exports={suitAll,LIM,G0,TARGET_ALT,DT,recommend,DESTS,PURPS,FUELS,PROPS,suitability,blend,setCustom,USES,WORLD_TIP,CONST,DEF_COMP,DEFAULT_BUDGET,WORLDS,improve,neighbors,evalBuild,runHeadless,advise,EXAMPLES,MATS,userMaterial,validateUserMaterial,PARTS,efficiency,failures,newFlight,stepFlight,idealDeltaV,vehicleReport,gateReport,COMPETITION,DRAG_CDA,twrOf,deltaVIdeal,massFlow,gravityAt,netPower,validationReport,MODEL_ASSUMPTIONS,missionReport,reportHTML,count};
 
 </script>
 <script>
@@ -2259,7 +2265,7 @@ function buildRocket(b){
  const wr=mesh(new THREE.TorusGeometry(.52,.02,6,40),dark,0,5.12,0);wr.rotation.x=Math.PI/2;cap.add(wr);
  cap.add(mesh(new THREE.SphereGeometry(.11,16,12),new THREE.MeshBasicMaterial({color:0x58d0f5}),0,5.5,.47));
  cap.add(mesh(new THREE.CylinderGeometry(.012,.012,.45,6),dark,0,7.2,0));
- const nb=(b.counts['booster-side']||0),nh=(b.counts['booster-heavy']||0);
+ const nb=count(b,'booster-side'),nh=count(b,'booster-heavy');
  const list=[];for(let i=0;i<nb;i++)list.push(false);for(let i=0;i<nh;i++)list.push(true);
  list.forEach((heavy,i)=>{
   const x=(i%2===0?-1:1)*(heavy?1.05:.95),r=heavy?.38:.27,h=heavy?3.8:3.2;
@@ -2272,17 +2278,17 @@ function buildRocket(b){
   const fl=flameMesh(r*.9,2.2);fl.position.y=0;bg.add(fl);
   tag(heavy?'booster-heavy':'booster-side',bg);o.boosters.push({g:bg,x:x,flame:fl});
  });
- const ns=b.counts['solar-wing']||0;
+ const ns=count(b,'solar-wing');
  for(let j=0;j<ns;j++){const s=j===0?1:-1;const w=new THREE.Group();w.position.z=s*.56;/* hinge sits on the hull surface (r .56); boom and panels unfold outward from it and stay attached */w.add(mesh(new THREE.CylinderGeometry(.05,.05,.64,10),dark,0,3.3,s*.32)).rotation.x=Math.PI/2;core.add(mesh(new THREE.BoxGeometry(.2,.14,.16),dark,0,3.3,s*.56));
   if(!_ptex){_ptex=panelTex();_ptex.encoding=THREE.sRGBEncoding;}
   for(let i=0;i<3;i++){const zc=s*(1.24+i*.7);w.add(mesh(new THREE.BoxGeometry(1.06,.03,.66),gold,0,3.29,zc-s*.56));w.add(mesh(new THREE.BoxGeometry(.98,.04,.58),new THREE.MeshStandardMaterial({map:_ptex,roughness:.25,metalness:.7,emissive:0x061a33}),0,3.31,zc-s*.56));}
   tag('solar-wing',w);}
- if(b.counts.rtg){const w=new THREE.Group();w.add(mesh(new THREE.CylinderGeometry(.14,.14,1.0,20),gold,.42,1.7,.42));for(let i=0;i<5;i++)w.add(mesh(new THREE.CylinderGeometry(.22,.22,.03,20),dark,.42,1.3+i*.2,.42));w.add(mesh(new THREE.CylinderGeometry(.04,.04,.4,8),dark,.3,1.7,.3));tag('rtg',w);}
+ if(count(b,'rtg')){const w=new THREE.Group();w.add(mesh(new THREE.CylinderGeometry(.14,.14,1.0,20),gold,.42,1.7,.42));for(let i=0;i<5;i++)w.add(mesh(new THREE.CylinderGeometry(.22,.22,.03,20),dark,.42,1.3+i*.2,.42));w.add(mesh(new THREE.CylinderGeometry(.04,.04,.4,8),dark,.3,1.7,.3));tag('rtg',w);}
  const ok=(evalBuild(b).power>0);
  const led=()=>new THREE.MeshBasicMaterial({color:ok?0x5ee6a8:0x553a3a});
- if(b.counts.camera){const w=new THREE.Group();w.add(mesh(new THREE.BoxGeometry(.28,.28,.28),dark,-.46,4.3,.46));const l=mesh(new THREE.CylinderGeometry(.1,.12,.2,20),M(0x0c0d10),-.57,4.3,.57);l.rotation.z=Math.PI/2;l.rotation.y=Math.PI/4;w.add(l);w.add(mesh(new THREE.SphereGeometry(.07,12,10),new THREE.MeshBasicMaterial({color:0x58d0f5}),-.63,4.3,.63));w.add(mesh(new THREE.SphereGeometry(.04,8,8),led(),-.4,4.48,.5));tag('camera',w);}
- if(b.counts.spectrometer){const w=new THREE.Group();w.add(mesh(new THREE.BoxGeometry(.3,.55,.3),M(0x3d6fa8,{metalness:.5}),.46,3.85,.46));w.add(mesh(new THREE.CylinderGeometry(.05,.05,.35,10),dark,.62,3.85,.62));w.add(mesh(new THREE.CylinderGeometry(.008,.008,.7,6),dark,.4,4.45,.4));w.add(mesh(new THREE.SphereGeometry(.04,8,8),led(),.46,4.17,.46));tag('spectrometer',w);}
- if(b.counts.radar){const w=new THREE.Group();const pts=[];for(let i=0;i<=8;i++){const r=i*.055;pts.push([Math.max(.002,r),r*r*1.9]);}const d=mesh(lathe(pts,28),M(0xdfe3ea,{metalness:.6,roughness:.3,side:THREE.DoubleSide}),-.62,3.6,-.62);d.rotation.z=Math.PI/2;d.rotation.y=Math.PI/4;w.add(d);w.add(mesh(new THREE.CylinderGeometry(.03,.03,.34,8),dark,-.5,3.6,-.5));w.add(mesh(new THREE.SphereGeometry(.04,8,8),led(),-.42,3.95,-.42));tag('radar',w);}
+ if(count(b,'camera')){const w=new THREE.Group();w.add(mesh(new THREE.BoxGeometry(.28,.28,.28),dark,-.46,4.3,.46));const l=mesh(new THREE.CylinderGeometry(.1,.12,.2,20),M(0x0c0d10),-.57,4.3,.57);l.rotation.z=Math.PI/2;l.rotation.y=Math.PI/4;w.add(l);w.add(mesh(new THREE.SphereGeometry(.07,12,10),new THREE.MeshBasicMaterial({color:0x58d0f5}),-.63,4.3,.63));w.add(mesh(new THREE.SphereGeometry(.04,8,8),led(),-.4,4.48,.5));tag('camera',w);}
+ if(count(b,'spectrometer')){const w=new THREE.Group();w.add(mesh(new THREE.BoxGeometry(.3,.55,.3),M(0x3d6fa8,{metalness:.5}),.46,3.85,.46));w.add(mesh(new THREE.CylinderGeometry(.05,.05,.35,10),dark,.62,3.85,.62));w.add(mesh(new THREE.CylinderGeometry(.008,.008,.7,6),dark,.4,4.45,.4));w.add(mesh(new THREE.SphereGeometry(.04,8,8),led(),.46,4.17,.46));tag('spectrometer',w);}
+ if(count(b,'radar')){const w=new THREE.Group();const pts=[];for(let i=0;i<=8;i++){const r=i*.055;pts.push([Math.max(.002,r),r*r*1.9]);}const d=mesh(lathe(pts,28),M(0xdfe3ea,{metalness:.6,roughness:.3,side:THREE.DoubleSide}),-.62,3.6,-.62);d.rotation.z=Math.PI/2;d.rotation.y=Math.PI/4;w.add(d);w.add(mesh(new THREE.CylinderGeometry(.03,.03,.34,8),dark,-.5,3.6,-.5));w.add(mesh(new THREE.SphereGeometry(.04,8,8),led(),-.42,3.95,-.42));tag('radar',w);}
  o.flame=flameMesh(.5,4);o.flame.position.y=.1;g.add(o.flame);
  return o;
 }
@@ -2597,7 +2603,7 @@ function endFlight(){
  flightLog.physicsAt=performance.now();flightLog.outcome=fl.outcome;rlAdd(fl.outcome);
  const o=fl.outcome;setStatus(o==='ORBIT'?'Orbit reached':o==='PAD_CRASH'?'Lost on pad':o==='BREAKUP'?'Structural failure':o==='POWER'?'Power failure':'Suborbital');
  if(o==='ORBIT'){blip(660,.2,'sine',.05);setTimeout(()=>blip(880,.3,'sine',.05),180);}
- if((o==='ORBIT'||o==='POWER')&&build.counts['solar-wing']){deployT=0;logEv('Solar arrays deployed','ok',fl.t);banner('Solar arrays deployed');}
+ if((o==='ORBIT'||o==='POWER')&&count(build,'solar-wing')){deployT=0;logEv('Solar arrays deployed','ok',fl.t);banner('Solar arrays deployed');}
  const wait=o==='ORBIT'||o==='POWER'?3600:1500;
  debTimer=setTimeout(showDeb,wait);
 }

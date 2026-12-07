@@ -172,7 +172,13 @@ function recommend(m){
 }
 const PBY={}; PARTS.forEach(p=>PBY[p.id]=p);
 function matFor(b,p){ if(!p.struct) return MATS['al-standard']; if(p.id==='core-stage'&&b.mat==='printed') return MATS['al-standard']; return MATS[b.mat]; }
-function count(b,id){ const p=PBY[id]; return p.fixed?1:(b.counts[id]||0); }
+/* Part counts can come from the UI, an imported file, the AI agent or a saved game, so they are never trusted.
+   A count is a whole number from 0 up to the part's own maximum. NaN, Infinity, negatives, text and fractions all collapse to a legal value,
+   and the two booster types together never exceed 2 (the same rule canAdd enforces). */
+function cleanCount(v,max){ const n=Math.floor(Number(v)); if(n!==n) return 0; return n>0?Math.min(n,max):0; }   // NaN -> 0, negatives -> 0, +Infinity and huge values -> the part's maximum
+function count(b,id){ const p=PBY[id]; if(p.fixed) return 1; const c=(b&&b.counts)||{};
+  if(p.booster){ const side=cleanCount(c['booster-side'],2); return id==='booster-side'?side:cleanCount(c['booster-heavy'],Math.max(0,2-side)); }
+  return cleanCount(c[id],p.max===undefined?1:p.max); }
 function evalBuild(b){
  let mass=0,cost=0,thrust=0,power=0,hours=0,payload=0,types=0;
  for(const p of PARTS){
@@ -401,8 +407,8 @@ function gateReport(b){
  return {world:W.n,rows:rows,allPass:rows.every(r=>r.pass),failing:rows.filter(r=>!r.pass).map(r=>r.id),d:d};
 }
 function clone(b){ return {counts:Object.assign({},b.counts),mat:b.mat,crew:b.crew,world:b.world||'earth',budget:b.budget||DEFAULT_BUDGET,comp:Object.assign({},b.comp||DEF_COMP)}; }
-function boosterTotal(b){ return (b.counts['booster-side']||0)+(b.counts['booster-heavy']||0); }
-function canAdd(b,id){ const p=PBY[id]; if(p.fixed) return false; if((b.counts[id]||0)>=p.max) return false; if(p.booster&&boosterTotal(b)>=2) return false; return true; }
+function boosterTotal(b){ return count(b,'booster-side')+count(b,'booster-heavy'); }
+function canAdd(b,id){ const p=PBY[id]; if(p.fixed) return false; if(count(b,id)>=p.max) return false; if(p.booster&&boosterTotal(b)>=2) return false; return true; }
 function efficiency(d,f){
  const mf=Math.min(1,(d.payload/d.mass)/.2);
  const ce=Math.max(0,1-d.cost/d.gates.budget.limit);
@@ -417,8 +423,8 @@ function failures(b){ const f=runHeadless(b); const d=f.d; const list=[]; for(co
 function neighbors(b){
  const cands=[];
  for(const p of PARTS){ if(p.fixed) continue;
-  if(canAdd(b,p.id)){ const c=clone(b); c.counts[p.id]=(c.counts[p.id]||0)+1; cands.push({b:c,label:'Add '+p.name}); }
-  if((b.counts[p.id]||0)>0){ const c=clone(b); c.counts[p.id]--; cands.push({b:c,label:'Remove '+p.name}); } }
+  if(canAdd(b,p.id)){ const c=clone(b); c.counts[p.id]=count(b,p.id)+1; cands.push({b:c,label:'Add '+p.name}); }
+  if(count(b,p.id)>0){ const c=clone(b); c.counts[p.id]=count(b,p.id)-1; cands.push({b:c,label:'Remove '+p.name}); } }
  for(const k in MATS){ if(k!==b.mat){ const c=clone(b); c.mat=k; cands.push({b:c,label:'Switch structure to '+MATS[k].n}); } }
  if(b.crew<10){ const c=clone(b); c.crew++; cands.push({b:c,label:'Hire one more crew member'}); }
  if(b.crew>4){ const c=clone(b); c.crew--; cands.push({b:c,label:'Release one crew member'}); }
@@ -443,4 +449,4 @@ const EXAMPLES={
  B:{name:'B · Clean orbit',counts:{camera:1,'solar-wing':1,'booster-side':1},mat:'al-standard',crew:4},
  C:{name:'C · Heavy hauler',counts:{'booster-heavy':2,radar:1,spectrometer:1,'solar-wing':1,rtg:1},mat:'al-standard',crew:4}
 };
-if(typeof module!=='undefined') module.exports={suitAll,LIM,G0,TARGET_ALT,DT,recommend,DESTS,PURPS,FUELS,PROPS,suitability,blend,setCustom,USES,WORLD_TIP,CONST,DEF_COMP,DEFAULT_BUDGET,WORLDS,improve,neighbors,evalBuild,runHeadless,advise,EXAMPLES,MATS,userMaterial,validateUserMaterial,PARTS,efficiency,failures,newFlight,stepFlight,idealDeltaV,vehicleReport,gateReport,COMPETITION,DRAG_CDA,twrOf,deltaVIdeal,massFlow,gravityAt,netPower,validationReport,MODEL_ASSUMPTIONS,missionReport,reportHTML};
+if(typeof module!=='undefined') module.exports={suitAll,LIM,G0,TARGET_ALT,DT,recommend,DESTS,PURPS,FUELS,PROPS,suitability,blend,setCustom,USES,WORLD_TIP,CONST,DEF_COMP,DEFAULT_BUDGET,WORLDS,improve,neighbors,evalBuild,runHeadless,advise,EXAMPLES,MATS,userMaterial,validateUserMaterial,PARTS,efficiency,failures,newFlight,stepFlight,idealDeltaV,vehicleReport,gateReport,COMPETITION,DRAG_CDA,twrOf,deltaVIdeal,massFlow,gravityAt,netPower,validationReport,MODEL_ASSUMPTIONS,missionReport,reportHTML,count};
