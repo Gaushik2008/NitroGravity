@@ -1,4 +1,7 @@
+<!doctype html>
+<html lang="en">
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Nitro Gravity</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -336,6 +339,14 @@ input[type=range]{width:100%;accent-color:var(--thrust)}
 .tb{width:100%;border-collapse:collapse;font-size:12px}.tb th,.tb td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line)}.tb th{color:var(--muted);font-weight:700;font-size:10.5px;letter-spacing:.08em;text-transform:uppercase}.tbw{overflow-x:auto}
 .cmrow{display:grid;grid-template-columns:1fr 70px;gap:8px;align-items:center;font-size:12px}.cmrow input{background:rgba(0,0,0,.32);border:1px solid var(--line);border-radius:10px;padding:8px;color:var(--text);width:100%;font:600 13px var(--body)}
 
+/* top navigation on phones: it used to rely on the 980px fallback layout, so it never had to fit */
+@media (max-width:640px){
+ #mnav{padding:0 6px 0 14px;gap:6px}
+ #mnav .logo .wm{display:none}
+ #mnav nav{flex:1;min-width:0;justify-content:flex-start;gap:0;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch;-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 22px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 22px),transparent)}
+ #mnav nav::-webkit-scrollbar{display:none}
+ #mnav nav button{flex:none;padding:10px 10px}
+}
 /* ---------- phones ---------- */
 @media (max-width:900px){
  body{overflow:auto} html,body{height:auto}
