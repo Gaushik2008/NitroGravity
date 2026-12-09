@@ -366,7 +366,7 @@ function renderVehicleSpecs(){
   +it('Competition cap',(R.rows.filter(r=>r.id==='budget')[0].competitive?'PASS \u00b7 ':'FAIL \u00b7 ')+money(LIM.budget))
   +'</div></div>'
   +'<p class="fine">Ideal delta-v is the loss-free velocity gain of this vehicle: the same thrust and mass-flow model the flight uses, with gravity and drag removed. The apogee above includes both losses, so it is always lower.</p>'
-  +'<p class="fine">Model: constant drag area Cd\u00b7A = '+DRAG_CDA.toFixed(1)+' m\u00b2 whatever the shape, exponential atmosphere (Earth 1.225 kg/m\u00b3, scale height 8.5 km; Mars 0.020 kg/m\u00b3; Moon vacuum), gravity falling with altitude, liftoff load quoted in standard g. Simplified ascent for learning, not a flight-dynamics tool.</p>';
+  +'<p class="fine">Model: constant drag area Cd\u00b7A = '+DRAG_CDA.toFixed(1)+' m\u00b2 whatever the shape, atmosphere (Earth: US Standard Atmosphere 1976, sea level 1.225 kg/m\u00b3; Mars exponential, 0.020 kg/m\u00b3; Moon vacuum), gravity falling with altitude, liftoff load quoted in standard g. Simplified ascent for learning, not a flight-dynamics tool.</p>';
 }
 const TABS=[['propulsion','Propulsion'],['power','Power'],['payload','Payload'],['structure','Structure'],['crew','Crew']];
 function renderTabs(){$('#tabs').innerHTML=TABS.map(t=>'<button role="tab" id="tab-'+t[0]+'" aria-selected="'+(tab===t[0])+'" data-tab="'+t[0]+'">'+t[1]+'</button>').join('');}
@@ -476,7 +476,7 @@ function mcCard(){
  const pc=x=>Math.round(x*100)+'%';
  box.innerHTML='<div class="mcg"><div><b>'+pc(r.pOrbit)+'</b><span>chance of reaching orbit</span></div><div><b>'+r.apogeeKm.p50.toFixed(0)+' km</b><span>median apogee</span></div><div><b>'+r.apogeeKm.p5.toFixed(0)+'–'+r.apogeeKm.p95.toFixed(0)+' km</b><span>90% of flights</span></div></div>'
   +'<div class="mch" role="img" aria-label="Apogee histogram">'+bars+'</div><div class="mcs">Apogee, '+r.hist.lo.toFixed(0)+' to '+(r.hist.lo+r.hist.width*r.hist.bins.length).toFixed(0)+' km. Orange bars reach 100 km.</div>'
-  +'<div class="mcs">Most sensitive to: '+r.sens.slice(0,3).map(x=>({thrust:'thrust',isp:'Isp',drag:'drag',mass:'dry mass',rho:'air density'})[x.input]+' ('+(x.corr>0?'+':'−')+Math.abs(x.corr).toFixed(2)+')').join(', ')+'.</div>';
+  +'<div class="mcs">Most sensitive to: '+r.sens.slice(0,3).map(x=>({thrust:'thrust',isp:'Isp',drag:'drag',mass:'dry mass',rho:'air density',wind:'wind'})[x.input]+' ('+(x.corr>0?'+':'−')+Math.abs(x.corr).toFixed(2)+')').join(', ')+'.</div>';
 }
 function showDeb(){
  const d=fl.d,o=fl.outcome,G=d.gates,eff=efficiency(d);const allOk=d.allPass&&o==='ORBIT';
@@ -500,7 +500,7 @@ function showDeb(){
   +'<div class="grid2">'+gates+asc+'</div>'
   +(samples.length>2?'<div class="charts">'+chart('Altitude','km','alt')+chart('Velocity','m/s','v')+'</div>':'')
   +'<div class="mc"><h3>Design optimizer</h3><p class="mcn">Tries every booster mix and structural material with your payload and crew kept as they are. A design only counts if it passes every gate and reaches orbit in at least 90% of dispersed flights.</p><div id="optOut"><select id="optObj" aria-label="Optimize for"><option value="cost">Lowest cost</option><option value="efficiency">Best efficiency</option><option value="mass">Lowest mass</option><option value="time">Fastest build</option></select> <button class="btn" data-deb="opt">Find best designs</button></div></div>'
-  +'<div class="mc"><h3>Dispersion analysis (Monte Carlo)</h3><p class="mcn">Re-flies this design 300 times with assumed small errors in thrust, Isp, drag, mass and air density. Spreads are assumptions, not measured data.</p><div id="mcOut"><button class="btn" data-deb="mc">Run 300 flights</button></div></div>'
+  +'<div class="mc"><h3>Dispersion analysis (Monte Carlo)</h3><p class="mcn">Re-flies this design 300 times with assumed small errors in thrust, Isp, drag, mass, air density and wind. Spreads are assumptions, not measured data.</p><div id="mcOut"><button class="btn" data-deb="mc">Run 300 flights</button></div></div>'
   +'<div><h3 style="font:600 12px var(--display);letter-spacing:.16em;text-transform:uppercase;color:var(--muted);margin:0 0 8px">'+(allOk?'Make it cheaper, faster or more efficient':'What to change')+'</h3><div class="list">'+fixes+'</div></div>'
   +'<div class="row"><button class="btn pri" data-deb="rebuild">Rebuild this design</button><button class="btn" data-deb="replay">Launch again</button><button class=\"btn\" data-deb=\"rjson\">Download report (JSON)</button><button class=\"btn\" data-deb=\"rprint\">Open printable report</button></div></div>';
  el.hidden=false;el.scrollTop=0;const f=$('[data-deb=rebuild]',el);if(f)f.focus({preventScroll:true});announce(head);

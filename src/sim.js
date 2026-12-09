@@ -1,7 +1,33 @@
 'use strict';
 /* G0 is standard gravity, 9.80665 m/s^2 (the value that defines specific impulse in seconds). It is also Earth's surface gravity. */
 const G0=9.80665, RE=6371000, TARGET_ALT=100000, DT=0.05;
-const WORLDS={earth:{n:'Earth',g:9.80665,R:6371000,rho:1.225,H:8500},moon:{n:'Moon',g:1.62,R:1737400,rho:0,H:1000},mars:{n:'Mars',g:3.71,R:3389500,rho:.02,H:11100}};
+const WORLDS={earth:{n:'Earth',g:9.80665,R:6371000,rho:1.225,H:8500,layered:true},moon:{n:'Moon',g:1.62,R:1737400,rho:0,H:1000},mars:{n:'Mars',g:3.71,R:3389500,rho:.02,H:11100}};
+
+/* Earth atmosphere: US Standard Atmosphere 1976 layers to 86 km (input is geometric altitude, converted to geopotential internally), then an exponential tail with an assumed 5.6 km scale
+   height. Returns density (kg/m3), temperature (K), pressure (Pa) and speed of sound (m/s). */
+const ATM_LAYERS=[[0,288.15,-.0065,101325],[11000,216.65,0,22632.06],[20000,216.65,.001,5474.889],[32000,228.65,.0028,868.0187],[47000,270.65,0,110.9063],[51000,270.65,-.0028,66.93887],[71000,214.65,-.002,3.956420]];/* base geopotential height m, base T K, lapse K/m, base p Pa */
+const ATM_R0=6356766;
+const ATM_R=287.053,ATM_G=9.80665;
+let ATM_TOP=null;
+function atmosphere(y){
+ y=Math.max(0,y);
+ if(y>86000){ if(!ATM_TOP) ATM_TOP=atmosphere(86000); const k=Math.exp(-(y-86000)/5600); return {rho:ATM_TOP.rho*k,T:ATM_TOP.T,p:ATM_TOP.p*k,a:ATM_TOP.a}; }
+ const h=ATM_R0*y/(ATM_R0+y);
+ let L=ATM_LAYERS[0]; for(const l of ATM_LAYERS){ if(h>=l[0]) L=l; else break; }
+ const dh=h-L[0],T=L[1]+L[2]*dh; let p;
+ p=L[2]===0?L[3]*Math.exp(-ATM_G*dh/(ATM_R*L[1])):L[3]*Math.pow(T/L[1],-ATM_G/(ATM_R*L[2]));
+ return {rho:p/(ATM_R*T),T,p,a:Math.sqrt(1.4*ATM_R*T)};
+}
+/* Wind shape: fraction of the day's reference wind speed at each altitude, strongest near the jet stream
+   (about 11 km) and weak above 60 km. The reference speed itself is the Monte Carlo wind input; a calm
+   nominal flight has none. Wind enters drag through the relative airspeed, which also grows the dynamic
+   pressure the structure sees. */
+const WIND_SHAPE=[[0,.3],[11000,1],[16000,.9],[30000,.35],[60000,.25],[100000,.1]];
+function windShape(y){
+ if(y<=0) return WIND_SHAPE[0][1];
+ for(let i=1;i<WIND_SHAPE.length;i++){ const a=WIND_SHAPE[i-1],b=WIND_SHAPE[i]; if(y<=b[0]) return a[1]+(b[1]-a[1])*(y-a[0])/(b[0]-a[0]); }
+ return WIND_SHAPE[WIND_SHAPE.length-1][1];
+}
 /* Competition rules, taken verbatim from README.md and docs/BUILD_PROMPT.md section 2:
    TWR >= 1.2, cost <= $1,000,000, launch mass <= 5,000 kg, net power > 0, and a 3 g liftoff
    load that plain aluminium survives. This object is the one authoritative source; the mission
@@ -218,7 +244,7 @@ function netPower(genKW,drawKW){ if(!(fin(genKW)&&fin(drawKW)&&genKW>=0&&drawKW>
 const MODEL_ASSUMPTIONS=[
  'Vertical, one-dimensional ascent. No pitch-over, so reaching 100 km is not an orbit: orbital speed is never modelled.',
  'Thrust is constant per engine (no sea-level to vacuum Isp change). Isp is a fixed number per part.',
- 'Drag uses a constant Cd*A of 1.0 m^2 and an exponential atmosphere. Vehicle shape is not modelled.',
+ 'Drag uses a constant Cd*A of 1.0 m^2 and the US Standard Atmosphere 1976 on Earth (an exponential tail above 86 km) and a simple exponential atmosphere on Mars. Wind is zero in a nominal flight and enters only the dispersion analysis, through relative airspeed. Vehicle shape is not modelled.',
  'Gravity falls off as 1/r^2 with altitude. Earth rotation and oblateness are ignored.',
  'Fixed time step of 0.05 s with semi-implicit (symplectic) Euler integration: first-order accurate, so results carry a small discretisation error.',
  'On stage separation the core engine section keeps 45% of its dry mass. That fraction is a modelling choice, not a measurement.',
@@ -324,13 +350,14 @@ function stepFlight(f){
  for(const b of f.boosters){ if(b.attached&&b.prop>0){ const full=b.thrust/(b.isp*G0)*dt; const dm=Math.min(b.prop,full); F+=b.thrust*dm/full; b.prop-=dm; if(b.prop<=0){ b.attached=false; f.jett.push(b); ev(f,'Booster separation at '+(f.y/1000).toFixed(1)+' km'); } } }
  f.thrusting=F>0;
  const m=fmass(f);
- const W=f.W;const rho=W.rho*Math.exp(-f.y/W.H)*(f.mc?f.mc.rho:1);
- const drag=0.5*rho*f.v*Math.abs(f.v)*DRAG_CDA*(f.mc?f.mc.drag:1);
+ const W=f.W;const rho=(W.layered?atmosphere(f.y).rho:W.rho*Math.exp(-f.y/W.H))*(f.mc?f.mc.rho:1);
+ const wnd=(f.mc&&f.mc.wind&&W.layered)?f.mc.wind*windShape(f.y):0,vrel=Math.sqrt(f.v*f.v+wnd*wnd);
+ const drag=0.5*rho*vrel*f.v*DRAG_CDA*(f.mc?f.mc.drag:1);
  const g=W.g*Math.pow(W.R/(W.R+f.y),2);
  const a=(F-drag)/m-g;
  f.a=a; f.v+=a*dt; f.y+=f.v*dt; if(f.y<0){f.y=0; if(f.v<0) f.v=0;}
  f.t+=dt; if(f.y>f.maxY) f.maxY=f.y;
- const q=0.5*rho*f.v*f.v; f.q=q;
+ const q=0.5*rho*(f.v*f.v+wnd*wnd); f.q=q;
  if(!f.liftoff&&f.y>5){f.liftoff=true; ev(f,'Liftoff');}
  if(!f.strc&&f.y>150){f.strc=true; if(!f.d.gates.struct.pass){ f.phase='breakup'; f.outcome='BREAKUP'; ev(f,'Structure failed under '+f.d.loadG.toFixed(2)+' g load'); return; } }
  if(q>f.maxQ) f.maxQ=q; else if(!f.mq&&f.maxQ>1000&&q<f.maxQ*.97){ f.mq=true; ev(f,'Max-Q passed ('+(f.maxQ/1000).toFixed(1)+' kPa)'); }
@@ -350,14 +377,14 @@ function runHeadless(b){ const f=newFlight(b); let n=0; while(f.phase==='burn'&&
 /* Monte Carlo dispersion analysis. Re-flies the same deterministic model many times with each uncertain
    input scaled by a random factor. The 1-sigma spreads below are ASSUMED engineering margins (editable),
    not measured data. The same seed gives the same result. */
-const MC_SIGMA={thrust:.02,isp:.015,drag:.10,mass:.03,rho:.08};
+const MC_SIGMA={thrust:.02,isp:.015,drag:.10,mass:.03,rho:.08,wind:12};/* wind: m/s, one-sided at the jet stream */
 function monteCarlo(b,opt){
  opt=opt||{}; const n=Math.max(1,Math.min(opt.n||200,2000)); const sg=Object.assign({},MC_SIGMA,opt.sigma||{});
  let seed=(opt.seed==null?12345:opt.seed)>>>0; const rnd=()=>{seed=(seed+0x6D2B79F5)>>>0;let t=seed;t=Math.imul(t^t>>>15,t|1);t^=t+Math.imul(t^t>>>7,t|61);return((t^t>>>14)>>>0)/4294967296;};
  const gauss=()=>{const u=Math.max(1e-12,rnd()),v=rnd();return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v);};
  const keys=Object.keys(MC_SIGMA),rows=[],counts={};
  for(let i=0;i<n;i++){
-  const mc={};keys.forEach(k=>{mc[k]=Math.max(.2,1+sg[k]*gauss());});
+  const mc={};keys.forEach(k=>{mc[k]=k==='wind'?Math.abs(sg[k]*gauss()):Math.max(.2,1+sg[k]*gauss());});
   const f=newFlight(b,mc);let c=0;while(f.phase==='burn'&&c++<80000)stepFlight(f);if(f.phase==='shake')f.outcome='PAD_CRASH';
   const out=f.outcome||'SUBORBITAL';counts[out]=(counts[out]||0)+1;rows.push({mc,out,ap:f.maxY/1000});
  }
@@ -500,4 +527,4 @@ const EXAMPLES={
  B:{name:'B · Clean orbit',counts:{camera:1,'solar-wing':1,'booster-side':1},mat:'al-standard',crew:4},
  C:{name:'C · Heavy hauler',counts:{'booster-heavy':2,radar:1,spectrometer:1,'solar-wing':1,rtg:1},mat:'al-standard',crew:4}
 };
-if(typeof module!=='undefined') module.exports={suitAll,LIM,G0,TARGET_ALT,DT,recommend,DESTS,PURPS,FUELS,PROPS,suitability,blend,setCustom,USES,WORLD_TIP,CONST,DEF_COMP,DEFAULT_BUDGET,WORLDS,improve,neighbors,evalBuild,runHeadless,monteCarlo,MC_SIGMA,optimizeDesign,advise,EXAMPLES,MATS,userMaterial,validateUserMaterial,PARTS,efficiency,failures,newFlight,stepFlight,idealDeltaV,vehicleReport,gateReport,COMPETITION,DRAG_CDA,twrOf,deltaVIdeal,massFlow,gravityAt,netPower,validationReport,MODEL_ASSUMPTIONS,missionReport,reportHTML,count};
+if(typeof module!=='undefined') module.exports={suitAll,LIM,G0,TARGET_ALT,DT,recommend,DESTS,PURPS,FUELS,PROPS,suitability,blend,setCustom,USES,WORLD_TIP,CONST,DEF_COMP,DEFAULT_BUDGET,WORLDS,improve,neighbors,evalBuild,runHeadless,atmosphere,windShape,monteCarlo,MC_SIGMA,optimizeDesign,advise,EXAMPLES,MATS,userMaterial,validateUserMaterial,PARTS,efficiency,failures,newFlight,stepFlight,idealDeltaV,vehicleReport,gateReport,COMPETITION,DRAG_CDA,twrOf,deltaVIdeal,massFlow,gravityAt,netPower,validationReport,MODEL_ASSUMPTIONS,missionReport,reportHTML,count};
