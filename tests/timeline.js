@@ -1,0 +1,21 @@
+// Mission timeline and delta-v budget tests
+const S=require('../src/sim.js');let ok=true;const t=(n,c,x)=>{console.log((c?'ok   ':'FAIL ')+n+(x?'  ('+x+')':''));if(!c)ok=false;};
+const B=S.EXAMPLES.B.build||S.EXAMPLES.B;
+const f=S.runHeadless(B),tl=S.missionTimeline(f),bud=S.deltaVBudget(f);
+t('timeline times never go backwards',tl.every((r,i,a)=>i===0||a[i-1].t<=r.t));
+t('timeline has liftoff, booster separation, cutoff and payload deploy',['Liftoff','Booster separation','Core engine cutoff','Payload deploy'].every(k=>tl.some(r=>r.text.startsWith(k))));
+t('every row carries altitude, speed and mass',tl.every(r=>r.altKm>=0&&r.speedMs>=0&&r.massKg>0));
+t('vehicle mass never increases along the timeline',tl.every((r,i,a)=>i===0||r.massKg<=a[i-1].massKg+1e-6));
+t('payload deploy happens last, after the apogee/reach line',tl[tl.length-1].text.startsWith('Payload deploy'));
+t('a suborbital flight never deploys a payload',(()=>{const g=S.runHeadless(Object.assign({},B,{pitch:'standard'}));return g.outcome==='SUBORBITAL'&&!S.missionTimeline(g).some(r=>/Payload deploy/.test(r.text));})());
+t('budget ideal equals the vacuum stage-budget total',Math.abs(bud.idealMs-S.stageBudget(B).totalDv)<1,bud.idealMs.toFixed(1)+' vs '+S.stageBudget(B).totalDv.toFixed(1));
+t('1-D budget closes: ideal = losses + speed at cutoff',Math.abs(bud.otherMs)<1,'residual '+bud.otherMs.toFixed(2)+' m/s');
+t('all named losses are non-negative',bud.gravityLossMs>0&&bud.dragLossMs>0&&bud.backPressureLossMs>0&&bud.steeringLossMs===0);
+t('gravity is the biggest loss for a straight-up ascent',bud.gravityLossMs>bud.dragLossMs&&bud.gravityLossMs>bud.backPressureLossMs);
+const g=S.runHeadless(Object.assign({},B,{pitch:'gentle'})),gb=S.deltaVBudget(g);
+t('2-D budget closes within 5 m/s and shows steering loss',Math.abs(gb.otherMs)<5&&gb.steeringLossMs>0,'residual '+gb.otherMs.toFixed(2)+', steering '+gb.steeringLossMs.toFixed(1));
+const m=S.runHeadless(Object.assign({},B,{world:'moon'})),mb=S.deltaVBudget(m);
+t('on the Moon there is no drag or back-pressure loss',mb.dragLossMs===0&&mb.backPressureLossMs===0);
+const r=S.missionReport(B,f,{name:'t'});
+t('mission report carries the timeline and budget',r.flight.timeline.length===tl.length&&r.flight.deltaVBudget.idealMs>3000);
+process.exit(ok?0:1);

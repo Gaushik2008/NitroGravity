@@ -334,7 +334,7 @@ const OUTCOME_TEXT={ORBIT:'Reached the 100 km target altitude in the simplified 
 function missionReport(b,f,ctx){
  ctx=ctx||{};const vr=vehicleReport(b),gr=gateReport(b),done=!!(f&&f.outcome);
  const gates=gr.rows.map(r=>({id:r.id,name:r.name,unit:r.unit,value:r.value,limit:r.limit,margin:r.margin,pass:r.pass,explain:r.explain,fix:r.fix||''}));
- const flown=done?{outcome:f.outcome,outcomeText:OUTCOME_TEXT[f.outcome]||'',reachedTarget:f.maxY>=TARGET_ALT,apogeeKm:f.maxY/1000,maxQkPa:f.maxQ/1000,orbit:f.orbit||null,stages:stageBudget(b).stages.map(r=>({name:r.name,burnS:r.burn,deltaVms:r.dv,massInKg:r.m0,massOutKg:r.m1,vacThrustN:r.thrust,twrAtIgnition:r.twr0})),maxQAltKm:f.maxQAlt/1000,maxQMach:f.maxQMach,maxMach:f.maxMach,qLimitKPa:f.qLim/1000,
+ const flown=done?{outcome:f.outcome,outcomeText:OUTCOME_TEXT[f.outcome]||'',reachedTarget:f.maxY>=TARGET_ALT,apogeeKm:f.maxY/1000,maxQkPa:f.maxQ/1000,orbit:f.orbit||null,timeline:missionTimeline(f),deltaVBudget:deltaVBudget(f),stages:stageBudget(b).stages.map(r=>({name:r.name,burnS:r.burn,deltaVms:r.dv,massInKg:r.m0,massOutKg:r.m1,vacThrustN:r.thrust,twrAtIgnition:r.twr0})),maxQAltKm:f.maxQAlt/1000,maxQMach:f.maxQMach,maxMach:f.maxMach,qLimitKPa:f.qLim/1000,
    flightTimeS:f.t,ascent:{program:PITCH_PROGRAMS[f.pitchKey||'vertical'].name,twoD:!!f.twoD,downrangeKm:(f.x||0)/1000,horizontalSpeedMs:f.vx||0,verticalSpeedMs:f.v||0,flightPathDeg:f.twoD?f.gamma:90},events:(f.events||[]).map(e=>({t:e.t,text:e.s}))}:null;
  const smp=Array.isArray(ctx.samples)?ctx.samples:[];const step=Math.max(1,Math.ceil(smp.length/60));
  const verdict=!done?'NOT FLOWN':(f.outcome==='ORBIT'&&gr.allPass)?'TARGET ALTITUDE REACHED, ALL GATES PASSED':'FAILED';
@@ -388,12 +388,12 @@ function newFlight(b,mc){
    else if(p.id!=='core-stage') staticDry+=p.dry*mm.m*k('mass');
   }}
  const pk=pitchKey(b);
- return {W:WORLDS[b.world||'earth'],d,t:0,y:0,v:0,x:0,vx:0,gamma:90,pitch:0,pitchKey:pk,pitchTable:PITCH_PROGRAMS[pk].table,twoD:pk!=='vertical',maxY:0,maxQ:0,maxQAlt:0,maxQT:0,maxQMach:0,maxMach:0,qLim:Q_LIMIT_PA*d.limit/COMPETITION.structG,q:0,a:0,staticDry,
+ return {W:WORLDS[b.world||'earth'],d,t:0,y:0,v:0,x:0,vx:0,gamma:90,pitch:0,pitchKey:pk,pitchTable:PITCH_PROGRAMS[pk].table,twoD:pk!=='vertical',bud:{ideal:0,gravity:0,drag:0,backPressure:0,steering:0},maxY:0,maxQ:0,maxQAlt:0,maxQT:0,maxQMach:0,maxMach:0,qLim:Q_LIMIT_PA*d.limit/COMPETITION.structG,q:0,a:0,staticDry,
   core:{dry:PBY['core-stage'].dry*mmc.m*k('mass'),prop:PBY['core-stage'].prop,thrust:PBY['core-stage'].thrust*k('thrust'),isp:PBY['core-stage'].isp*k('isp')},boosters,mc:mc||null,
   phase:d.gates.twr.pass?'burn':'shake',events:[],outcome:null,mq:false,liftoff:false,meco:false,thrusting:false,jett:[]};
 }
 function fmass(f){ let m=f.staticDry+f.core.dry+f.core.prop; for(const b of f.boosters) if(b.attached) m+=b.dry+b.prop; return m; }
-function ev(f,s){ f.events.push({t:f.t,s}); f.newEvents=(f.newEvents||[]); f.newEvents.push(s); }
+function ev(f,s){ f.events.push({t:f.t,s,y:f.y,v:f.v,vx:f.vx||0,m:fmass(f)}); f.newEvents=(f.newEvents||[]); f.newEvents.push(s); }
 
 /* Orbital insertion analysis. From the state at engine cutoff (altitude y, vertical speed vr, horizontal
    speed vt over a spherical, non-rotating world) this returns the Keplerian orbit the vehicle would coast on,
@@ -421,9 +421,9 @@ function stepFlight(f){
  if(f.phase==='done'||f.phase==='crash'||f.phase==='breakup') return;
  if(f.phase==='shake'){ f.t+=dt; if(f.t>2.8){ f.phase='crash'; f.outcome='PAD_CRASH'; ev(f,'Thrust below weight margin. Vehicle lost on the pad.'); } return; }
  let F=0;
- f.pf=pressureFraction(f.W,f.y,f.mc?f.mc.rho:1); const sfC=engineScale('core',f.pf),sfB=engineScale('booster',f.pf);
- if(f.core.prop>0){ const dm=Math.min(f.core.prop,f.core.thrust/(f.core.isp*G0)*dt); F+=f.core.thrust*sfC*dm/(f.core.thrust/(f.core.isp*G0)*dt); f.core.prop-=dm; }
- for(const b of f.boosters){ if(b.attached&&b.prop>0){ const full=b.thrust/(b.isp*G0)*dt; const dm=Math.min(b.prop,full); F+=b.thrust*sfB*dm/full; b.prop-=dm; if(b.prop<=0){ b.attached=false; f.jett.push(b); ev(f,'Booster separation at '+(f.y/1000).toFixed(1)+' km'); } } }
+ let Fv=0; f.pf=pressureFraction(f.W,f.y,f.mc?f.mc.rho:1); const sfC=engineScale('core',f.pf),sfB=engineScale('booster',f.pf);
+ if(f.core.prop>0){ const dm=Math.min(f.core.prop,f.core.thrust/(f.core.isp*G0)*dt); {const q0=f.core.thrust*dm/(f.core.thrust/(f.core.isp*G0)*dt); Fv+=q0; F+=q0*sfC;} f.core.prop-=dm; }
+ for(const b of f.boosters){ if(b.attached&&b.prop>0){ const full=b.thrust/(b.isp*G0)*dt; const dm=Math.min(b.prop,full); F+=b.thrust*sfB*dm/full; Fv+=b.thrust*dm/full; b.prop-=dm; if(b.prop<=0){ b.attached=false; f.jett.push(b); ev(f,'Booster separation at '+(f.y/1000).toFixed(1)+' km'); } } }
  f.thrusting=F>0;
  const m=fmass(f);
  const W=f.W;const rho=(W.layered?atmosphere(f.y).rho:W.rho*Math.exp(-f.y/W.H))*(f.mc?f.mc.rho:1);
@@ -435,7 +435,7 @@ function stepFlight(f){
  let a;
  if(!f.twoD){
   /* original 1-D model, kept exactly: straight up, no horizontal motion */
-  const drag=0.5*rho*vrel*f.v*cda; a=(F-drag)/m-g;
+  const drag=0.5*rho*vrel*f.v*cda; a=(F-drag)/m-g; if(F>0){ const B=f.bud; B.ideal+=Fv/m*dt; B.gravity+=g*dt; B.drag+=Math.abs(drag)/m*dt; B.backPressure+=(Fv-F)/m*dt; }
   f.a=a; f.v+=a*dt; f.y+=f.v*dt; if(f.y<0){f.y=0; if(f.v<0) f.v=0;}
  } else {
   /* 2-D: altitude y and downrange x in one vertical plane. Thrust is tilted by the pitch program, drag opposes the airspeed vector
@@ -445,6 +445,7 @@ function stepFlight(f){
   const ax=(F*Math.sin(th)-D*rvx)/m;
   const ay=(F*Math.cos(th)-D*rvy)/m-g+f.vx*f.vx/(W.R+f.y);
   a=ay; f.a=Math.sqrt(ax*ax+ay*ay);
+  if(F>0){ const B=f.bud,vv=Math.sqrt(f.vx*f.vx+f.v*f.v); B.ideal+=Fv/m*dt; B.gravity+=g*(vv>1e-6?f.v/vv:1)*dt; B.drag+=D*sp/m*dt; B.backPressure+=(Fv-F)/m*dt; if(vv>1){ const ph=Math.atan2(f.vx,f.v); B.steering+=F/m*(1-Math.cos(th-ph))*dt; } }
   f.vx+=ax*dt; f.v+=ay*dt; f.y+=f.v*dt; f.x+=f.vx*dt*W.R/(W.R+Math.max(0,f.y));
   if(f.y<0){ f.y=0; if(f.v<0) f.v=0; }
   f.gamma=Math.atan2(f.v,f.vx)/DEG;
@@ -465,9 +466,24 @@ function stepFlight(f){
   f.phase='done';
   if(f.maxY>=TARGET_ALT) f.outcome=f.d.power>1e-9?'ORBIT':'POWER'; else f.outcome='SUBORBITAL';
   ev(f,(f.v>0?'Reached ':'Apogee ')+(f.maxY/1000).toFixed(1)+' km');
+  if(f.outcome==='ORBIT'||f.outcome==='POWER') ev(f,'Payload deploy at '+(f.y/1000).toFixed(1)+' km');
  }
  if(f.twoD&&f.liftoff&&f.y<=0&&f.v<=0&&f.t>5&&f.phase==='burn'){ f.phase='done'; f.outcome='SUBORBITAL'; ev(f,'Fell back to the ground '+(f.x/1000).toFixed(1)+' km downrange'); }
  if(f.t>3000){ f.phase='done'; f.outcome='SUBORBITAL'; }
+}
+
+/* Mission timeline and delta-v budget. The timeline is every logged flight event with the altitude, speed
+   and mass at that moment. The budget splits the vacuum ideal delta-v (integral of vacuum thrust over mass)
+   into what each loss took, up to engine cutoff, leaving the speed actually gained. "Other" is whatever the
+   named terms leave over (centrifugal relief, finite step); it is reported, not hidden. */
+function missionTimeline(f){
+ return (f.events||[]).filter(e=>e.y!=null).map(e=>({t:e.t,text:e.s,altKm:e.y/1000,speedMs:Math.sqrt(e.v*e.v+(e.vx||0)*(e.vx||0)),massKg:e.m}));
+}
+function deltaVBudget(f){
+ const B=f.bud||{ideal:0,gravity:0,drag:0,backPressure:0,steering:0}; const c=f.cutoff;
+ const speed=c?Math.sqrt(c.v*c.v+c.vx*c.vx):Math.sqrt(f.v*f.v+(f.vx||0)*(f.vx||0));
+ const other=B.ideal-B.gravity-B.drag-B.backPressure-B.steering-speed;
+ return {idealMs:B.ideal,gravityLossMs:B.gravity,dragLossMs:B.drag,backPressureLossMs:B.backPressure,steeringLossMs:B.steering,otherMs:other,speedAtCutoffMs:speed};
 }
 function runHeadless(b){ const f=newFlight(b); let n=0; while(f.phase==='burn'&&n++<80000) stepFlight(f); if(f.phase==='shake'){ f.outcome='PAD_CRASH'; } return f; }
 
@@ -646,4 +662,4 @@ const EXAMPLES={
  B:{name:'B · Clean orbit',counts:{camera:1,'solar-wing':1,'booster-side':1},mat:'al-standard',crew:4},
  C:{name:'C · Heavy hauler',counts:{'booster-heavy':2,radar:1,spectrometer:1,'solar-wing':1,rtg:1},mat:'al-lithium',crew:4}
 };
-if(typeof module!=='undefined') module.exports={suitAll,LIM,G0,TARGET_ALT,DT,recommend,DESTS,PURPS,FUELS,PROPS,suitability,blend,setCustom,USES,WORLD_TIP,CONST,DEF_COMP,DEFAULT_BUDGET,WORLDS,improve,neighbors,evalBuild,runHeadless,orbitFromState,stageBudget,pressureFraction,engineScale,SL_FRAC,dragFactor,MACH_DRAG,Q_LIMIT_PA,atmosphere,windShape,monteCarlo,MC_SIGMA,optimizeDesign,advise,EXAMPLES,MATS,userMaterial,validateUserMaterial,PARTS,efficiency,failures,newFlight,stepFlight,idealDeltaV,vehicleReport,gateReport,COMPETITION,DRAG_CDA,twrOf,deltaVIdeal,massFlow,gravityAt,netPower,validationReport,MODEL_ASSUMPTIONS,missionReport,reportHTML,count,PITCH_PROGRAMS,pitchAt,pitchKey};
+if(typeof module!=='undefined') module.exports={suitAll,LIM,G0,TARGET_ALT,DT,recommend,DESTS,PURPS,FUELS,PROPS,suitability,blend,setCustom,USES,WORLD_TIP,CONST,DEF_COMP,DEFAULT_BUDGET,WORLDS,improve,neighbors,evalBuild,runHeadless,missionTimeline,deltaVBudget,orbitFromState,stageBudget,pressureFraction,engineScale,SL_FRAC,dragFactor,MACH_DRAG,Q_LIMIT_PA,atmosphere,windShape,monteCarlo,MC_SIGMA,optimizeDesign,advise,EXAMPLES,MATS,userMaterial,validateUserMaterial,PARTS,efficiency,failures,newFlight,stepFlight,idealDeltaV,vehicleReport,gateReport,COMPETITION,DRAG_CDA,twrOf,deltaVIdeal,massFlow,gravityAt,netPower,validationReport,MODEL_ASSUMPTIONS,missionReport,reportHTML,count,PITCH_PROGRAMS,pitchAt,pitchKey};
