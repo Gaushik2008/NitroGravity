@@ -368,7 +368,7 @@ function renderVehicleSpecs(){
   +it('Competition cap',(R.rows.filter(r=>r.id==='budget')[0].competitive?'PASS \u00b7 ':'FAIL \u00b7 ')+money(LIM.budget))
   +'</div></div>'
   +'<p class="fine">Ideal delta-v is the loss-free velocity gain of this vehicle: the same thrust and mass-flow model the flight uses, with gravity and drag removed. The apogee above includes both losses, so it is always lower.</p>'
-  +'<p class="fine">Model: constant drag area Cd\u00b7A = '+DRAG_CDA.toFixed(1)+' m\u00b2 whatever the shape, atmosphere (Earth: US Standard Atmosphere 1976, sea level 1.225 kg/m\u00b3; Mars exponential, 0.020 kg/m\u00b3; Moon vacuum), gravity falling with altitude, liftoff load quoted in standard g. Simplified ascent for learning, not a flight-dynamics tool.</p>';
+  +'<p class="fine">Model: drag area Cd\u00b7A = '+DRAG_CDA.toFixed(1)+' m\u00b2 at Mach 2 with an assumed Mach curve (transonic peak) whatever the shape, atmosphere (Earth: US Standard Atmosphere 1976, sea level 1.225 kg/m\u00b3; Mars exponential, 0.020 kg/m\u00b3; Moon vacuum), gravity falling with altitude, liftoff load quoted in standard g. Simplified ascent for learning, not a flight-dynamics tool.</p>';
 }
 const TABS=[['propulsion','Propulsion'],['power','Power'],['payload','Payload'],['structure','Structure'],['crew','Crew']];
 function renderTabs(){$('#tabs').innerHTML=TABS.map(t=>'<button role="tab" id="tab-'+t[0]+'" aria-selected="'+(tab===t[0])+'" data-tab="'+t[0]+'">'+t[1]+'</button>').join('');}
@@ -502,7 +502,7 @@ function showDeb(){
  lastRun={cost:d.cost,days:d.days,eff:eff};
  const el=$('#deb');
  el.innerHTML='<div class="sheet"><div class="head '+cls+'"><small>'+sub+' · Mission debrief</small><h2 id="debT">'+head+'</h2></div>'
-  +'<div class="deltas"><span class="d">Efficiency index '+eff+'</span><span class="d">'+money(d.cost)+'</span><span class="d">'+d.days.toFixed(1)+' days to build</span><span class="d">'+Math.round(d.mass)+' kg</span>'+cmp+'</div>'
+  +'<div class="deltas"><span class="d">Efficiency index '+eff+'</span><span class="d">'+money(d.cost)+'</span><span class="d">'+d.days.toFixed(1)+' days to build</span><span class="d">'+Math.round(d.mass)+' kg</span>'+(fl.maxQ>0?'<span class="d">Max-Q '+(fl.maxQ/1000).toFixed(1)+' kPa at '+(fl.maxQAlt/1000).toFixed(1)+' km, Mach '+fl.maxQMach.toFixed(1)+'</span>':'')+cmp+'</div>'
   +'<div class="grid2">'+gates+asc+'</div>'
   +(samples.length>2?'<div class="charts">'+chart('Altitude','km','alt')+chart('Velocity','m/s','v')+'</div>':'')
   +'<div class="mc"><h3>Design optimizer</h3><p class="mcn">Tries every booster mix and structural material with your payload and crew kept as they are. A design only counts if it passes every gate and reaches orbit in at least 90% of dispersed flights.</p><div id="optOut"><select id="optObj" aria-label="Optimize for"><option value="cost">Lowest cost</option><option value="efficiency">Best efficiency</option><option value="mass">Lowest mass</option><option value="time">Fastest build</option></select> <button class="btn" data-deb="opt">Find best designs</button></div></div>'

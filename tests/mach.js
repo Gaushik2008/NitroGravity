@@ -1,0 +1,22 @@
+// Mach-dependent drag and max-Q structural check tests
+const S=require('../src/sim.js');let ok=true;const t=(n,c,x)=>{console.log((c?'ok   ':'FAIL ')+n+(x?'  ('+x+')':''));if(!c)ok=false;};
+const B=S.EXAMPLES.B.build||S.EXAMPLES.B;
+const run=(f)=>{let c=0;while(f.phase==='burn'&&c++<80000)S.stepFlight(f);if(f.phase==='shake')f.outcome='PAD_CRASH';return f;};
+t('drag factor is flat and below 1 in low subsonic flow, and 1 at Mach 2',S.dragFactor(0)===S.dragFactor(.5)&&S.dragFactor(.5)<1&&Math.abs(S.dragFactor(2)-1)<1e-9);
+t('drag factor peaks in the transonic band',(()=>{let m=0,at=0;for(let x=0;x<=6;x+=.05){const v=S.dragFactor(x);if(v>m){m=v;at=x;}}return m>1.25&&at>=1&&at<=1.5;})());
+t('drag factor falls after the peak and stays positive',S.dragFactor(3)<S.dragFactor(1.2)&&S.dragFactor(20)>0);
+t('drag factor is continuous (no jumps over 0.01 Mach)',(()=>{for(let x=0;x<8;x+=.01)if(Math.abs(S.dragFactor(x+.01)-S.dragFactor(x))>.06)return false;return true;})());
+const f=run(S.newFlight(B));
+t('Example B still reaches orbit with Mach drag',f.outcome==='ORBIT',f.outcome+' '+(f.maxY/1000).toFixed(1)+' km');
+t('flight crosses Mach 1 and logs it',f.maxMach>1&&f.events.some(e=>/Mach 1 at/.test(e.s)),'max Mach '+f.maxMach.toFixed(2));
+t('max-Q records altitude and Mach',f.maxQAlt>0&&f.maxQMach>0,(f.maxQAlt/1000).toFixed(1)+' km, Mach '+f.maxQMach.toFixed(2));
+const g=S.newFlight(B);g.flatDrag=true;run(g);
+t('Mach-dependent drag changes apogee against flat drag',Math.abs(f.maxY-g.maxY)>1000,(f.maxY/1000).toFixed(1)+' vs '+(g.maxY/1000).toFixed(1)+' km');
+t('max-Q sits below the structural limit for Example B',f.maxQ<f.qLim,(f.maxQ/1000).toFixed(1)+' of '+(f.qLim/1000).toFixed(1)+' kPa');
+const w=S.newFlight(B);w.qLim=5000;run(w);
+t('a flight over its max-Q limit breaks up and says why',w.outcome==='BREAKUP'&&w.events.some(e=>/max-Q/.test(e.s)));
+const m=S.missionReport(B,f,{name:'t'});
+t('mission report carries the new flight numbers',m.flight&&m.flight.maxQAltKm>0&&m.flight.qLimitKPa>0&&m.flight.maxMach>1);
+const moon=S.runHeadless(Object.assign({},B,{world:'moon'}));
+t('airless world has no Mach or max-Q',moon.maxMach===0&&moon.maxQ===0);
+process.exit(ok?0:1);

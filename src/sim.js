@@ -28,6 +28,19 @@ function windShape(y){
  for(let i=1;i<WIND_SHAPE.length;i++){ const a=WIND_SHAPE[i-1],b=WIND_SHAPE[i]; if(y<=b[0]) return a[1]+(b[1]-a[1])*(y-a[0])/(b[0]-a[0]); }
  return WIND_SHAPE[WIND_SHAPE.length-1][1];
 }
+
+/* Mach-dependent drag. DRAG_CDA is the drag area at Mach 2; this multiplier (assumed, shaped like a typical
+   launch-vehicle curve, not measured for this vehicle) adds the transonic rise to a peak near Mach 1.2 and
+   the fall-off at supersonic speed. Used on Earth only. */
+const MACH_DRAG=[[0,.85],[.6,.85],[.8,.92],[1,1.25],[1.2,1.35],[1.5,1.2],[2,1],[3,.85],[5,.75],[10,.7]];
+function dragFactor(M){
+ if(!(M>=0)) return 1;
+ for(let i=1;i<MACH_DRAG.length;i++){ const a=MACH_DRAG[i-1],b=MACH_DRAG[i]; if(M<=b[0]) return a[1]+(b[1]-a[1])*(M-a[0])/(b[0]-a[0]); }
+ return MACH_DRAG[MACH_DRAG.length-1][1];
+}
+/* Structural dynamic-pressure limit: 35 kPa for a structure rated at the 3 g competition baseline, scaling
+   with the material's strength factor. Real launch vehicles see max-Q of roughly 20 to 40 kPa. */
+const Q_LIMIT_PA=35000;
 /* Competition rules, taken verbatim from README.md and docs/BUILD_PROMPT.md section 2:
    TWR >= 1.2, cost <= $1,000,000, launch mass <= 5,000 kg, net power > 0, and a 3 g liftoff
    load that plain aluminium survives. This object is the one authoritative source; the mission
@@ -245,7 +258,7 @@ const MODEL_ASSUMPTIONS=[
  'Ascent is vertical by default (1-D). Choosing a pitch program makes it 2-D (altitude and downrange in one vertical plane, flat-plane thrust tilt from a table indexed by altitude, centrifugal relief of gravity). Neither mode models orbital insertion yet, so reaching 100 km is not an orbit.',
  'Pitch programs are simple altitude tables, not guided or optimised trajectories. A pitched flight spends delta-v on horizontal speed, so it can end with a lower apogee than the same vehicle flown straight up.',
  'Thrust is constant per engine (no sea-level to vacuum Isp change). Isp is a fixed number per part.',
- 'Drag uses a constant Cd*A of 1.0 m^2 and the US Standard Atmosphere 1976 on Earth (an exponential tail above 86 km) and a simple exponential atmosphere on Mars. Wind is zero in a nominal flight and enters only the dispersion analysis, through relative airspeed. Vehicle shape is not modelled.',
+ 'Drag uses a Cd*A of 1.0 m^2 at Mach 2 times an assumed Mach-dependent multiplier on Earth (transonic peak near Mach 1.2), the US Standard Atmosphere 1976 on Earth (an exponential tail above 86 km) and a simple exponential atmosphere on Mars. Wind is zero in a nominal flight and enters only the dispersion analysis, through relative airspeed. Vehicle shape is not modelled.',
  'Gravity falls off as 1/r^2 with altitude. Earth rotation and oblateness are ignored.',
  'Fixed time step of 0.05 s with semi-implicit (symplectic) Euler integration: first-order accurate, so results carry a small discretisation error.',
  'On stage separation the core engine section keeps 45% of its dry mass. That fraction is a modelling choice, not a measurement.',
@@ -308,7 +321,7 @@ const OUTCOME_TEXT={ORBIT:'Reached the 100 km target altitude in the simplified 
 function missionReport(b,f,ctx){
  ctx=ctx||{};const vr=vehicleReport(b),gr=gateReport(b),done=!!(f&&f.outcome);
  const gates=gr.rows.map(r=>({id:r.id,name:r.name,unit:r.unit,value:r.value,limit:r.limit,margin:r.margin,pass:r.pass,explain:r.explain,fix:r.fix||''}));
- const flown=done?{outcome:f.outcome,outcomeText:OUTCOME_TEXT[f.outcome]||'',reachedTarget:f.maxY>=TARGET_ALT,apogeeKm:f.maxY/1000,maxQkPa:f.maxQ/1000,
+ const flown=done?{outcome:f.outcome,outcomeText:OUTCOME_TEXT[f.outcome]||'',reachedTarget:f.maxY>=TARGET_ALT,apogeeKm:f.maxY/1000,maxQkPa:f.maxQ/1000,maxQAltKm:f.maxQAlt/1000,maxQMach:f.maxQMach,maxMach:f.maxMach,qLimitKPa:f.qLim/1000,
    flightTimeS:f.t,ascent:{program:PITCH_PROGRAMS[f.pitchKey||'vertical'].name,twoD:!!f.twoD,downrangeKm:(f.x||0)/1000,horizontalSpeedMs:f.vx||0,verticalSpeedMs:f.v||0,flightPathDeg:f.twoD?f.gamma:90},events:(f.events||[]).map(e=>({t:e.t,text:e.s}))}:null;
  const smp=Array.isArray(ctx.samples)?ctx.samples:[];const step=Math.max(1,Math.ceil(smp.length/60));
  const verdict=!done?'NOT FLOWN':(f.outcome==='ORBIT'&&gr.allPass)?'TARGET ALTITUDE REACHED, ALL GATES PASSED':'FAILED';
@@ -362,7 +375,7 @@ function newFlight(b,mc){
    else if(p.id!=='core-stage') staticDry+=p.dry*mm.m*k('mass');
   }}
  const pk=pitchKey(b);
- return {W:WORLDS[b.world||'earth'],d,t:0,y:0,v:0,x:0,vx:0,gamma:90,pitch:0,pitchKey:pk,pitchTable:PITCH_PROGRAMS[pk].table,twoD:pk!=='vertical',maxY:0,maxQ:0,q:0,a:0,staticDry,
+ return {W:WORLDS[b.world||'earth'],d,t:0,y:0,v:0,x:0,vx:0,gamma:90,pitch:0,pitchKey:pk,pitchTable:PITCH_PROGRAMS[pk].table,twoD:pk!=='vertical',maxY:0,maxQ:0,maxQAlt:0,maxQT:0,maxQMach:0,maxMach:0,qLim:Q_LIMIT_PA*d.limit/COMPETITION.structG,q:0,a:0,staticDry,
   core:{dry:PBY['core-stage'].dry*mmc.m*k('mass'),prop:PBY['core-stage'].prop,thrust:PBY['core-stage'].thrust*k('thrust'),isp:PBY['core-stage'].isp*k('isp')},boosters,mc:mc||null,
   phase:d.gates.twr.pass?'burn':'shake',events:[],outcome:null,mq:false,liftoff:false,meco:false,thrusting:false,jett:[]};
 }
@@ -379,7 +392,9 @@ function stepFlight(f){
  const m=fmass(f);
  const W=f.W;const rho=(W.layered?atmosphere(f.y).rho:W.rho*Math.exp(-f.y/W.H))*(f.mc?f.mc.rho:1);
  const wnd=(f.mc&&f.mc.wind&&W.layered)?f.mc.wind*windShape(f.y):0,vrel=Math.sqrt(f.v*f.v+wnd*wnd);
- const cda=DRAG_CDA*(f.mc?f.mc.drag:1);
+ const spd=f.twoD?Math.sqrt((f.vx-wnd)*(f.vx-wnd)+f.v*f.v):vrel;
+ const Mach=W.layered?spd/atmosphere(f.y).a:0; if(Mach>f.maxMach) f.maxMach=Mach;
+ const cda=DRAG_CDA*(W.layered&&!f.flatDrag?dragFactor(Mach):1)*(f.mc?f.mc.drag:1);
  const g=W.g*Math.pow(W.R/(W.R+f.y),2);
  let a;
  if(!f.twoD){
@@ -399,10 +414,13 @@ function stepFlight(f){
   f.gamma=Math.atan2(f.v,f.vx)/DEG;
  }
  f.t+=dt; if(f.y>f.maxY) f.maxY=f.y;
- const q=0.5*rho*(f.v*f.v+wnd*wnd); f.q=q;
+ const q=f.twoD?0.5*rho*((f.vx-wnd)*(f.vx-wnd)+f.v*f.v):0.5*rho*(f.v*f.v+wnd*wnd); f.q=q;
  if(!f.liftoff&&f.y>5){f.liftoff=true; ev(f,'Liftoff');}
  if(!f.strc&&f.y>150){f.strc=true; if(!f.d.gates.struct.pass){ f.phase='breakup'; f.outcome='BREAKUP'; ev(f,'Structure failed under '+f.d.loadG.toFixed(2)+' g load'); return; } }
- if(q>f.maxQ) f.maxQ=q; else if(!f.mq&&f.maxQ>1000&&q<f.maxQ*.97){ f.mq=true; ev(f,'Max-Q passed ('+(f.maxQ/1000).toFixed(1)+' kPa)'); }
+ if(q>f.maxQ){ f.maxQ=q; f.maxQAlt=f.y; f.maxQT=f.t; f.maxQMach=Mach; }
+ if(f.phase==='burn'&&q>f.qLim){ f.phase='breakup'; f.outcome='BREAKUP'; ev(f,'Structure failed at max-Q: '+(q/1000).toFixed(1)+' kPa against a limit of '+(f.qLim/1000).toFixed(1)+' kPa'); return; }
+ if(Mach>=1&&!f.sonic){ f.sonic=true; ev(f,'Mach 1 at '+(f.y/1000).toFixed(1)+' km'); }
+ if(!f.mq&&f.maxQ>1000&&q<f.maxQ*.97){ f.mq=true; ev(f,'Max-Q passed ('+(f.maxQ/1000).toFixed(1)+' kPa)'); }
  if(!f.meco&&f.core.prop<=0){ f.meco=true; ev(f,'Core engine cutoff at '+(f.y/1000).toFixed(1)+' km'); f.mecoT=f.t; }
  if(f.meco&&!f.sep&&f.t>=f.mecoT+.5){ f.sep=true; f.coreDrop=true; f.core.dry*=.45; ev(f,'Stage separation: engine section jettisoned at '+(f.y/1000).toFixed(1)+' km'); }
  if(!f.fair&&f.y>=70000){ f.fair=true; f.fairDrop=true; ev(f,'Fairing jettison at 70 km'); }
@@ -570,4 +588,4 @@ const EXAMPLES={
  B:{name:'B · Clean orbit',counts:{camera:1,'solar-wing':1,'booster-side':1},mat:'al-standard',crew:4},
  C:{name:'C · Heavy hauler',counts:{'booster-heavy':2,radar:1,spectrometer:1,'solar-wing':1,rtg:1},mat:'al-standard',crew:4}
 };
-if(typeof module!=='undefined') module.exports={suitAll,LIM,G0,TARGET_ALT,DT,recommend,DESTS,PURPS,FUELS,PROPS,suitability,blend,setCustom,USES,WORLD_TIP,CONST,DEF_COMP,DEFAULT_BUDGET,WORLDS,improve,neighbors,evalBuild,runHeadless,atmosphere,windShape,monteCarlo,MC_SIGMA,optimizeDesign,advise,EXAMPLES,MATS,userMaterial,validateUserMaterial,PARTS,efficiency,failures,newFlight,stepFlight,idealDeltaV,vehicleReport,gateReport,COMPETITION,DRAG_CDA,twrOf,deltaVIdeal,massFlow,gravityAt,netPower,validationReport,MODEL_ASSUMPTIONS,missionReport,reportHTML,count,PITCH_PROGRAMS,pitchAt,pitchKey};
+if(typeof module!=='undefined') module.exports={suitAll,LIM,G0,TARGET_ALT,DT,recommend,DESTS,PURPS,FUELS,PROPS,suitability,blend,setCustom,USES,WORLD_TIP,CONST,DEF_COMP,DEFAULT_BUDGET,WORLDS,improve,neighbors,evalBuild,runHeadless,dragFactor,MACH_DRAG,Q_LIMIT_PA,atmosphere,windShape,monteCarlo,MC_SIGMA,optimizeDesign,advise,EXAMPLES,MATS,userMaterial,validateUserMaterial,PARTS,efficiency,failures,newFlight,stepFlight,idealDeltaV,vehicleReport,gateReport,COMPETITION,DRAG_CDA,twrOf,deltaVIdeal,massFlow,gravityAt,netPower,validationReport,MODEL_ASSUMPTIONS,missionReport,reportHTML,count,PITCH_PROGRAMS,pitchAt,pitchKey};
