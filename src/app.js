@@ -462,6 +462,14 @@ function exportReport(kind){
   else{const u=URL.createObjectURL(new Blob([reportHTML(r)],{type:'text/html'}));const w=window.open(u,'_blank');if(!w)banner('Pop-up blocked: allow pop-ups to open the printable report');setTimeout(()=>URL.revokeObjectURL(u),60000);}
  }catch(err){banner('Could not build the report: '+err.message);console.error(err);}}
 
+function optCard(){
+ const box=$('#optOut');if(!box)return;const obj=($('#optObj')||{}).value||'cost';const r=optimizeDesign(build,{objective:obj,n:150});window._opt=r.candidates;
+ const nm={cost:'cost',efficiency:'efficiency',mass:'mass',time:'build time'}[obj];
+ const row=(c,i)=>'<div class="fix"><div><b>'+c.label+'</b><p>'+money(c.cost)+', '+Math.round(c.mass)+' kg, '+c.days.toFixed(1)+' days, efficiency '+c.eff+'. Reaches orbit in '+Math.round(c.pOrbit*100)+'% of dispersed flights.</p></div><button class="btn pri" data-optapply="'+i+'">Apply</button></div>';
+ box.innerHTML='<p class="mcs">Searched '+r.evaluated+' designs, '+r.feasible+' pass every gate. Your current design: '+money(r.baseline.cost)+', efficiency '+r.baseline.eff+', '+Math.round(r.baseline.pOrbit*100)+'% robust. Ranked by '+nm+'.</p>'
+  +(r.candidates.length?'<div class="list">'+r.candidates.map(row).join('')+'</div>':'<p class="fine">No design in this space reaches orbit reliably. Try adding payload-friendly changes by hand or relax the mission.</p>')
+  +'<button class="btn" data-deb="opt">Search again</button>';
+}
 function mcCard(){
  const box=$('#mcOut');if(!box)return;const r=monteCarlo(build,{n:300});const mx=Math.max(1,...r.hist.bins);
  const bars=r.hist.bins.map((c,i)=>{const lo=r.hist.lo+i*r.hist.width;const ok=lo+r.hist.width>=TARGET_ALT/1000;return '<i style="height:'+Math.max(2,Math.round(c/mx*56))+'px" class="'+(ok?'hi':'')+'" title="'+lo.toFixed(0)+' km: '+c+' flights"></i>';}).join('');
@@ -491,6 +499,7 @@ function showDeb(){
   +'<div class="deltas"><span class="d">Efficiency index '+eff+'</span><span class="d">'+money(d.cost)+'</span><span class="d">'+d.days.toFixed(1)+' days to build</span><span class="d">'+Math.round(d.mass)+' kg</span>'+cmp+'</div>'
   +'<div class="grid2">'+gates+asc+'</div>'
   +(samples.length>2?'<div class="charts">'+chart('Altitude','km','alt')+chart('Velocity','m/s','v')+'</div>':'')
+  +'<div class="mc"><h3>Design optimizer</h3><p class="mcn">Tries every booster mix and structural material with your payload and crew kept as they are. A design only counts if it passes every gate and reaches orbit in at least 90% of dispersed flights.</p><div id="optOut"><select id="optObj" aria-label="Optimize for"><option value="cost">Lowest cost</option><option value="efficiency">Best efficiency</option><option value="mass">Lowest mass</option><option value="time">Fastest build</option></select> <button class="btn" data-deb="opt">Find best designs</button></div></div>'
   +'<div class="mc"><h3>Dispersion analysis (Monte Carlo)</h3><p class="mcn">Re-flies this design 300 times with assumed small errors in thrust, Isp, drag, mass and air density. Spreads are assumptions, not measured data.</p><div id="mcOut"><button class="btn" data-deb="mc">Run 300 flights</button></div></div>'
   +'<div><h3 style="font:600 12px var(--display);letter-spacing:.16em;text-transform:uppercase;color:var(--muted);margin:0 0 8px">'+(allOk?'Make it cheaper, faster or more efficient':'What to change')+'</h3><div class="list">'+fixes+'</div></div>'
   +'<div class="row"><button class="btn pri" data-deb="rebuild">Rebuild this design</button><button class="btn" data-deb="replay">Launch again</button><button class=\"btn\" data-deb=\"rjson\">Download report (JSON)</button><button class=\"btn\" data-deb=\"rprint\">Open printable report</button></div></div>';
@@ -572,6 +581,8 @@ document.addEventListener('click',e=>{
  if(t.dataset.deb==='rebuild'){backToBuild();return;}
  if(t.dataset.deb==='replay'){backToBuild();launch();return;}
  if(t.dataset.deb==='mc'){mcCard();return;}
+ if(t.dataset.deb==='opt'){optCard();return;}
+ if(t.dataset.optapply!==undefined){const a=(window._opt||[])[+t.dataset.optapply];if(a){backToBuild();setBuild(clone(a.b),null,'Optimized: '+a.label);}return;}
  if(t.dataset.deb==='rjson'){exportReport('json');return;}
  if(t.dataset.deb==='rprint'){exportReport('print');return;}
  if(t.id==='launch')return launch();

@@ -370,6 +370,33 @@ function monteCarlo(b,opt){
  return {n,seed:opt.seed==null?12345:opt.seed,sigma:sg,nominal:{outcome:nominal.outcome,apogeeKm:nominal.maxY/1000},outcomes:counts,
   pOrbit:(counts.ORBIT||0)/n,pReach:ap.filter(a=>a>=TARGET_ALT/1000).length/n,apogeeKm:{mean,sd,min:lo,p5:q(.05),p50:q(.5),p95:q(.95),max:hi},hist:{lo,width:w,bins:hist},sens};
 }
+
+/* Design optimizer. Exhaustively tries every booster mix (0-2 boosters across both types) and every built-in
+   structural material on top of the user's own payload and crew (which stay fixed), flies each design, keeps
+   those that pass every gate and reach orbit, ranks them by the chosen objective, then Monte-Carlo-checks the
+   best ones so a design only counts as robust if it reaches orbit in at least minP of dispersed flights. */
+function optimizeDesign(b,opt){
+ opt=opt||{}; const obj=opt.objective||'cost', minP=opt.minP==null?.9:opt.minP, nmc=opt.n||150, top=opt.top||5;
+ const score={cost:(f)=>f.d.cost,efficiency:(f)=>-efficiency(f.d),mass:(f)=>f.d.mass,time:(f)=>f.d.days}[obj]||null; if(!score) throw new Error('unknown objective '+obj);
+ const bid=PARTS.filter(p=>p.booster).map(p=>p.id), mats=Object.keys(MATS).filter(k=>k!=='custom');
+ const mixes=[]; for(let a=0;a<=2;a++)for(let c=0;a+c<=2;c++)mixes.push([a,c]);
+ const all=[]; let evaluated=0;
+ for(const m of mats)for(const mx of mixes){
+  const c=clone(b); c.mat=m; bid.forEach((id,i)=>{c.counts[id]=mx[i]||0;}); if(!bid.every((id,i)=>count(c,id)===(mx[i]||0))||!bid.length)continue;
+  const f=runHeadless(c); evaluated++;
+  if(f.outcome==='ORBIT'&&f.d.allPass) all.push({b:c,f,s:score(f),eff:efficiency(f.d)});
+ }
+ all.sort((x,y)=>x.s-y.s||y.eff-x.eff);
+ const label=(c)=>{const bs=bid.map(id=>count(c,id)?count(c,id)+'× '+PBY[id].name:'').filter(Boolean).join(' + ')||'no boosters';return bs+', '+MATS[c.mat].n;};
+ const out=[]; let checked=0;
+ for(const r of all){ if(out.length>=top||checked>=40)break; checked++;
+  const mc=monteCarlo(r.b,{n:nmc,seed:opt.seed==null?12345:opt.seed});
+  if(mc.pOrbit>=minP) out.push({label:label(r.b),b:r.b,cost:r.f.d.cost,mass:r.f.d.mass,days:r.f.d.days,eff:r.eff,apogeeKm:r.f.maxY/1000,pOrbit:mc.pOrbit,p5:mc.apogeeKm.p5});
+ }
+ const cur=runHeadless(b), cmc=monteCarlo(b,{n:nmc,seed:opt.seed==null?12345:opt.seed});
+ return {objective:obj,minP,evaluated,feasible:all.length,checked,
+  baseline:{label:label(b),cost:cur.d.cost,mass:cur.d.mass,days:cur.d.days,eff:efficiency(cur.d),outcome:cur.outcome,pOrbit:cmc.pOrbit},candidates:out};
+}
 /* Ideal (loss-free) delta-v of the ACTUAL assembled vehicle.
    Integrates the same constant-thrust / mass-flow model the flight uses, but with gravity
    and drag removed. Parallel burn (boosters alongside the core) is handled the way the
@@ -473,4 +500,4 @@ const EXAMPLES={
  B:{name:'B · Clean orbit',counts:{camera:1,'solar-wing':1,'booster-side':1},mat:'al-standard',crew:4},
  C:{name:'C · Heavy hauler',counts:{'booster-heavy':2,radar:1,spectrometer:1,'solar-wing':1,rtg:1},mat:'al-standard',crew:4}
 };
-if(typeof module!=='undefined') module.exports={suitAll,LIM,G0,TARGET_ALT,DT,recommend,DESTS,PURPS,FUELS,PROPS,suitability,blend,setCustom,USES,WORLD_TIP,CONST,DEF_COMP,DEFAULT_BUDGET,WORLDS,improve,neighbors,evalBuild,runHeadless,monteCarlo,MC_SIGMA,advise,EXAMPLES,MATS,userMaterial,validateUserMaterial,PARTS,efficiency,failures,newFlight,stepFlight,idealDeltaV,vehicleReport,gateReport,COMPETITION,DRAG_CDA,twrOf,deltaVIdeal,massFlow,gravityAt,netPower,validationReport,MODEL_ASSUMPTIONS,missionReport,reportHTML,count};
+if(typeof module!=='undefined') module.exports={suitAll,LIM,G0,TARGET_ALT,DT,recommend,DESTS,PURPS,FUELS,PROPS,suitability,blend,setCustom,USES,WORLD_TIP,CONST,DEF_COMP,DEFAULT_BUDGET,WORLDS,improve,neighbors,evalBuild,runHeadless,monteCarlo,MC_SIGMA,optimizeDesign,advise,EXAMPLES,MATS,userMaterial,validateUserMaterial,PARTS,efficiency,failures,newFlight,stepFlight,idealDeltaV,vehicleReport,gateReport,COMPETITION,DRAG_CDA,twrOf,deltaVIdeal,massFlow,gravityAt,netPower,validationReport,MODEL_ASSUMPTIONS,missionReport,reportHTML,count};

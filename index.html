@@ -1016,6 +1016,33 @@ function monteCarlo(b,opt){
  return {n,seed:opt.seed==null?12345:opt.seed,sigma:sg,nominal:{outcome:nominal.outcome,apogeeKm:nominal.maxY/1000},outcomes:counts,
   pOrbit:(counts.ORBIT||0)/n,pReach:ap.filter(a=>a>=TARGET_ALT/1000).length/n,apogeeKm:{mean,sd,min:lo,p5:q(.05),p50:q(.5),p95:q(.95),max:hi},hist:{lo,width:w,bins:hist},sens};
 }
+
+/* Design optimizer. Exhaustively tries every booster mix (0-2 boosters across both types) and every built-in
+   structural material on top of the user's own payload and crew (which stay fixed), flies each design, keeps
+   those that pass every gate and reach orbit, ranks them by the chosen objective, then Monte-Carlo-checks the
+   best ones so a design only counts as robust if it reaches orbit in at least minP of dispersed flights. */
+function optimizeDesign(b,opt){
+ opt=opt||{}; const obj=opt.objective||'cost', minP=opt.minP==null?.9:opt.minP, nmc=opt.n||150, top=opt.top||5;
+ const score={cost:(f)=>f.d.cost,efficiency:(f)=>-efficiency(f.d),mass:(f)=>f.d.mass,time:(f)=>f.d.days}[obj]||null; if(!score) throw new Error('unknown objective '+obj);
+ const bid=PARTS.filter(p=>p.booster).map(p=>p.id), mats=Object.keys(MATS).filter(k=>k!=='custom');
+ const mixes=[]; for(let a=0;a<=2;a++)for(let c=0;a+c<=2;c++)mixes.push([a,c]);
+ const all=[]; let evaluated=0;
+ for(const m of mats)for(const mx of mixes){
+  const c=clone(b); c.mat=m; bid.forEach((id,i)=>{c.counts[id]=mx[i]||0;}); if(!bid.every((id,i)=>count(c,id)===(mx[i]||0))||!bid.length)continue;
+  const f=runHeadless(c); evaluated++;
+  if(f.outcome==='ORBIT'&&f.d.allPass) all.push({b:c,f,s:score(f),eff:efficiency(f.d)});
+ }
+ all.sort((x,y)=>x.s-y.s||y.eff-x.eff);
+ const label=(c)=>{const bs=bid.map(id=>count(c,id)?count(c,id)+'× '+PBY[id].name:'').filter(Boolean).join(' + ')||'no boosters';return bs+', '+MATS[c.mat].n;};
+ const out=[]; let checked=0;
+ for(const r of all){ if(out.length>=top||checked>=40)break; checked++;
+  const mc=monteCarlo(r.b,{n:nmc,seed:opt.seed==null?12345:opt.seed});
+  if(mc.pOrbit>=minP) out.push({label:label(r.b),b:r.b,cost:r.f.d.cost,mass:r.f.d.mass,days:r.f.d.days,eff:r.eff,apogeeKm:r.f.maxY/1000,pOrbit:mc.pOrbit,p5:mc.apogeeKm.p5});
+ }
+ const cur=runHeadless(b), cmc=monteCarlo(b,{n:nmc,seed:opt.seed==null?12345:opt.seed});
+ return {objective:obj,minP,evaluated,feasible:all.length,checked,
+  baseline:{label:label(b),cost:cur.d.cost,mass:cur.d.mass,days:cur.d.days,eff:efficiency(cur.d),outcome:cur.outcome,pOrbit:cmc.pOrbit},candidates:out};
+}
 /* Ideal (loss-free) delta-v of the ACTUAL assembled vehicle.
    Integrates the same constant-thrust / mass-flow model the flight uses, but with gravity
    and drag removed. Parallel burn (boosters alongside the core) is handled the way the
@@ -1119,7 +1146,7 @@ const EXAMPLES={
  B:{name:'B · Clean orbit',counts:{camera:1,'solar-wing':1,'booster-side':1},mat:'al-standard',crew:4},
  C:{name:'C · Heavy hauler',counts:{'booster-heavy':2,radar:1,spectrometer:1,'solar-wing':1,rtg:1},mat:'al-standard',crew:4}
 };
-if(typeof module!=='undefined') module.exports={suitAll,LIM,G0,TARGET_ALT,DT,recommend,DESTS,PURPS,FUELS,PROPS,suitability,blend,setCustom,USES,WORLD_TIP,CONST,DEF_COMP,DEFAULT_BUDGET,WORLDS,improve,neighbors,evalBuild,runHeadless,monteCarlo,MC_SIGMA,advise,EXAMPLES,MATS,userMaterial,validateUserMaterial,PARTS,efficiency,failures,newFlight,stepFlight,idealDeltaV,vehicleReport,gateReport,COMPETITION,DRAG_CDA,twrOf,deltaVIdeal,massFlow,gravityAt,netPower,validationReport,MODEL_ASSUMPTIONS,missionReport,reportHTML,count};
+if(typeof module!=='undefined') module.exports={suitAll,LIM,G0,TARGET_ALT,DT,recommend,DESTS,PURPS,FUELS,PROPS,suitability,blend,setCustom,USES,WORLD_TIP,CONST,DEF_COMP,DEFAULT_BUDGET,WORLDS,improve,neighbors,evalBuild,runHeadless,monteCarlo,MC_SIGMA,optimizeDesign,advise,EXAMPLES,MATS,userMaterial,validateUserMaterial,PARTS,efficiency,failures,newFlight,stepFlight,idealDeltaV,vehicleReport,gateReport,COMPETITION,DRAG_CDA,twrOf,deltaVIdeal,massFlow,gravityAt,netPower,validationReport,MODEL_ASSUMPTIONS,missionReport,reportHTML,count};
 
 </script>
 <script>
@@ -2679,6 +2706,14 @@ function exportReport(kind){
   else{const u=URL.createObjectURL(new Blob([reportHTML(r)],{type:'text/html'}));const w=window.open(u,'_blank');if(!w)banner('Pop-up blocked: allow pop-ups to open the printable report');setTimeout(()=>URL.revokeObjectURL(u),60000);}
  }catch(err){banner('Could not build the report: '+err.message);console.error(err);}}
 
+function optCard(){
+ const box=$('#optOut');if(!box)return;const obj=($('#optObj')||{}).value||'cost';const r=optimizeDesign(build,{objective:obj,n:150});window._opt=r.candidates;
+ const nm={cost:'cost',efficiency:'efficiency',mass:'mass',time:'build time'}[obj];
+ const row=(c,i)=>'<div class="fix"><div><b>'+c.label+'</b><p>'+money(c.cost)+', '+Math.round(c.mass)+' kg, '+c.days.toFixed(1)+' days, efficiency '+c.eff+'. Reaches orbit in '+Math.round(c.pOrbit*100)+'% of dispersed flights.</p></div><button class="btn pri" data-optapply="'+i+'">Apply</button></div>';
+ box.innerHTML='<p class="mcs">Searched '+r.evaluated+' designs, '+r.feasible+' pass every gate. Your current design: '+money(r.baseline.cost)+', efficiency '+r.baseline.eff+', '+Math.round(r.baseline.pOrbit*100)+'% robust. Ranked by '+nm+'.</p>'
+  +(r.candidates.length?'<div class="list">'+r.candidates.map(row).join('')+'</div>':'<p class="fine">No design in this space reaches orbit reliably. Try adding payload-friendly changes by hand or relax the mission.</p>')
+  +'<button class="btn" data-deb="opt">Search again</button>';
+}
 function mcCard(){
  const box=$('#mcOut');if(!box)return;const r=monteCarlo(build,{n:300});const mx=Math.max(1,...r.hist.bins);
  const bars=r.hist.bins.map((c,i)=>{const lo=r.hist.lo+i*r.hist.width;const ok=lo+r.hist.width>=TARGET_ALT/1000;return '<i style="height:'+Math.max(2,Math.round(c/mx*56))+'px" class="'+(ok?'hi':'')+'" title="'+lo.toFixed(0)+' km: '+c+' flights"></i>';}).join('');
@@ -2708,6 +2743,7 @@ function showDeb(){
   +'<div class="deltas"><span class="d">Efficiency index '+eff+'</span><span class="d">'+money(d.cost)+'</span><span class="d">'+d.days.toFixed(1)+' days to build</span><span class="d">'+Math.round(d.mass)+' kg</span>'+cmp+'</div>'
   +'<div class="grid2">'+gates+asc+'</div>'
   +(samples.length>2?'<div class="charts">'+chart('Altitude','km','alt')+chart('Velocity','m/s','v')+'</div>':'')
+  +'<div class="mc"><h3>Design optimizer</h3><p class="mcn">Tries every booster mix and structural material with your payload and crew kept as they are. A design only counts if it passes every gate and reaches orbit in at least 90% of dispersed flights.</p><div id="optOut"><select id="optObj" aria-label="Optimize for"><option value="cost">Lowest cost</option><option value="efficiency">Best efficiency</option><option value="mass">Lowest mass</option><option value="time">Fastest build</option></select> <button class="btn" data-deb="opt">Find best designs</button></div></div>'
   +'<div class="mc"><h3>Dispersion analysis (Monte Carlo)</h3><p class="mcn">Re-flies this design 300 times with assumed small errors in thrust, Isp, drag, mass and air density. Spreads are assumptions, not measured data.</p><div id="mcOut"><button class="btn" data-deb="mc">Run 300 flights</button></div></div>'
   +'<div><h3 style="font:600 12px var(--display);letter-spacing:.16em;text-transform:uppercase;color:var(--muted);margin:0 0 8px">'+(allOk?'Make it cheaper, faster or more efficient':'What to change')+'</h3><div class="list">'+fixes+'</div></div>'
   +'<div class="row"><button class="btn pri" data-deb="rebuild">Rebuild this design</button><button class="btn" data-deb="replay">Launch again</button><button class=\"btn\" data-deb=\"rjson\">Download report (JSON)</button><button class=\"btn\" data-deb=\"rprint\">Open printable report</button></div></div>';
@@ -2789,6 +2825,8 @@ document.addEventListener('click',e=>{
  if(t.dataset.deb==='rebuild'){backToBuild();return;}
  if(t.dataset.deb==='replay'){backToBuild();launch();return;}
  if(t.dataset.deb==='mc'){mcCard();return;}
+ if(t.dataset.deb==='opt'){optCard();return;}
+ if(t.dataset.optapply!==undefined){const a=(window._opt||[])[+t.dataset.optapply];if(a){backToBuild();setBuild(clone(a.b),null,'Optimized: '+a.label);}return;}
  if(t.dataset.deb==='rjson'){exportReport('json');return;}
  if(t.dataset.deb==='rprint'){exportReport('print');return;}
  if(t.id==='launch')return launch();
