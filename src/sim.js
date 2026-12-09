@@ -380,7 +380,7 @@ function pitchAt(table,alt){ if(!table) return 0; if(!(alt>0)) return table[0][1
  for(let i=1;i<table.length;i++){ if(alt<=table[i][0]){ const a=table[i-1],c=table[i]; return a[1]+(c[1]-a[1])*(alt-a[0])/(c[0]-a[0]); } }
  return table[table.length-1][1]; }
 function newFlight(b,mc){
- const k=x=>mc?mc[x]:1; const d=evalBuild(b); const mmc=matFor(b,PBY['core-stage']);
+ const k=x=>(mc&&mc[x]!=null)?mc[x]:1; const d=evalBuild(b); const mmc=matFor(b,PBY['core-stage']);
  let staticDry=0; const boosters=[];
  for(const p of PARTS){ const n=count(b,p.id); const mm=matFor(b,p);
   for(let i=0;i<n;i++){
@@ -388,7 +388,7 @@ function newFlight(b,mc){
    else if(p.id!=='core-stage') staticDry+=p.dry*mm.m*k('mass');
   }}
  const pk=pitchKey(b);
- return {W:WORLDS[b.world||'earth'],d,t:0,y:0,v:0,x:0,vx:0,gamma:90,pitch:0,pitchKey:pk,pitchTable:PITCH_PROGRAMS[pk].table,twoD:pk!=='vertical',bud:{ideal:0,gravity:0,drag:0,backPressure:0,steering:0},maxY:0,maxQ:0,maxQAlt:0,maxQT:0,maxQMach:0,maxMach:0,qLim:Q_LIMIT_PA*d.limit/COMPETITION.structG,q:0,a:0,staticDry,
+ return {W:WORLDS[b.world||'earth'],d,t:0,y:0,v:0,x:0,vx:0,gamma:90,pitch:0,pitchKey:pk,pitchTable:PITCH_PROGRAMS[pk].table,twoD:pk!=='vertical',bud:{ideal:0,gravity:0,drag:0,backPressure:0,steering:0},maxY:0,maxQ:0,maxQAlt:0,maxQT:0,maxQMach:0,maxMach:0,qLim:Q_LIMIT_PA*d.limit/COMPETITION.structG*k('struct'),q:0,a:0,staticDry,
   core:{dry:PBY['core-stage'].dry*mmc.m*k('mass'),prop:PBY['core-stage'].prop,thrust:PBY['core-stage'].thrust*k('thrust'),isp:PBY['core-stage'].isp*k('isp')},boosters,mc:mc||null,
   phase:d.gates.twr.pass?'burn':'shake',events:[],outcome:null,mq:false,liftoff:false,meco:false,thrusting:false,jett:[]};
 }
@@ -420,6 +420,13 @@ function stepFlight(f){
  const dt=DT;
  if(f.phase==='done'||f.phase==='crash'||f.phase==='breakup') return;
  if(f.phase==='shake'){ f.t+=dt; if(f.t>2.8){ f.phase='crash'; f.outcome='PAD_CRASH'; ev(f,'Thrust below weight margin. Vehicle lost on the pad.'); } return; }
+
+ /* Injected part failures (Monte Carlo reliability). A failed engine stops thrusting at its scheduled time and
+    its unburnt propellant stays aboard as dead weight. A failed booster stays attached for the rest of the flight. */
+ if(f.mc&&f.mc.fail){ const X=f.mc.fail;
+  if(X.core&&!X.core.done&&f.t>=X.core.t&&f.core.prop>0){ X.core.done=true; f.core.dry+=f.core.prop; f.core.prop=0; (f.failures=f.failures||[]).push({kind:'core',t:f.t}); ev(f,'ENGINE FAILURE: core engine lost thrust at '+(f.y/1000).toFixed(1)+' km'); }
+  (X.boosters||[]).forEach(bf=>{ const bo=f.boosters[bf.i]; if(bo&&!bf.done&&bo.attached&&f.t>=bf.t&&bo.prop>0){ bf.done=true; bo.dry+=bo.prop; bo.prop=0; (f.failures=f.failures||[]).push({kind:'booster',t:f.t}); ev(f,'BOOSTER FAILURE: booster lost thrust at '+(f.y/1000).toFixed(1)+' km and stays attached'); } });
+ }
  let F=0;
  let Fv=0; const A=f.W.layered?atmosphere(f.y):null; f.pf=pressureFraction(f.W,f.y,f.mc?f.mc.rho:1,A); const sfC=engineScale('core',f.pf),sfB=engineScale('booster',f.pf);
  if(f.core.prop>0){ const dm=Math.min(f.core.prop,f.core.thrust/(f.core.isp*G0)*dt); {const q0=f.core.thrust*dm/(f.core.thrust/(f.core.isp*G0)*dt); Fv+=q0; F+=q0*sfC;} f.core.prop-=dm; }
@@ -453,7 +460,7 @@ function stepFlight(f){
  f.t+=dt; if(f.y>f.maxY) f.maxY=f.y;
  const q=f.twoD?0.5*rho*((f.vx-wnd)*(f.vx-wnd)+f.v*f.v):0.5*rho*(f.v*f.v+wnd*wnd); f.q=q;
  if(!f.liftoff&&f.y>5){f.liftoff=true; ev(f,'Liftoff');}
- if(!f.strc&&f.y>150){f.strc=true; if(!f.d.gates.struct.pass){ f.phase='breakup'; f.outcome='BREAKUP'; ev(f,'Structure failed under '+f.d.loadG.toFixed(2)+' g load'); return; } }
+ if(!f.strc&&f.y>150){f.strc=true; const sc=f.mc&&f.mc.struct!=null?f.mc.struct:null; if(sc!=null?f.d.loadG>f.d.limit*sc:!f.d.gates.struct.pass){ f.phase='breakup'; f.outcome='BREAKUP'; ev(f,'Structure failed under '+f.d.loadG.toFixed(2)+' g load'); return; } }
  if(q>f.maxQ){ f.maxQ=q; f.maxQAlt=f.y; f.maxQT=f.t; f.maxQMach=Mach; }
  if(f.phase==='burn'&&q>f.qLim){ f.phase='breakup'; f.outcome='BREAKUP'; ev(f,'Structure failed at max-Q: '+(q/1000).toFixed(1)+' kPa against a limit of '+(f.qLim/1000).toFixed(1)+' kPa'); return; }
  if(Mach>=1&&!f.sonic){ f.sonic=true; ev(f,'Mach 1 at '+(f.y/1000).toFixed(1)+' km'); }
@@ -577,13 +584,13 @@ function tradeCandidates(b){
  }
  return out;
 }
-function tradePoint(c,n,seed){ const r=monteCarlo(c.b,{n:n||100,seed:seed==null?12345:seed}); return Object.assign({},c,{pOrbit:r.pOrbit,apogeeP50Km:r.apogeeKm.p50}); }
+function tradePoint(c,n,seed,rel){ const r=monteCarlo(c.b,Object.assign({n:n||100,seed:seed==null?12345:seed},rel?{reliability:true}:{})); return Object.assign({},c,{pOrbit:r.pOrbit,apogeeP50Km:r.apogeeKm.p50}); }
 function tradeFront(pts){
  pts.forEach(p=>{p.pareto=!pts.some(q=>q!==p&&q.cost<=p.cost&&q.pOrbit>=p.pOrbit&&(q.cost<p.cost||q.pOrbit>p.pOrbit));});
  return pts.filter(p=>p.pareto).sort((x,y)=>x.cost-y.cost||y.pOrbit-x.pOrbit);
 }
 function tradeStudy(b,opt){
- opt=opt||{}; const pts=tradeCandidates(b).map(c=>tradePoint(c,opt.n||100,opt.seed));
+ opt=opt||{}; const pts=tradeCandidates(b).map(c=>tradePoint(c,opt.n||100,opt.seed,opt.reliability));
  const front=tradeFront(pts); return {points:pts,front,evaluated:pts.length};
 }
 function runHeadless(b){ const f=newFlight(b); let n=0; while(f.phase==='burn'&&n++<80000) stepFlight(f); if(f.phase==='shake'){ f.outcome='PAD_CRASH'; } return f; }
@@ -592,15 +599,35 @@ function runHeadless(b){ const f=newFlight(b); let n=0; while(f.phase==='burn'&&
    input scaled by a random factor. The 1-sigma spreads below are ASSUMED engineering margins (editable),
    not measured data. The same seed gives the same result. */
 const MC_SIGMA={thrust:.02,isp:.015,drag:.10,mass:.03,rho:.08,wind:12};/* wind: m/s, one-sided at the jet stream */
+
+/* Reliability model. Assumed, editable failure chances per flight: core engine loses thrust 1.5%, each booster
+   2%, and the structure's real strength scatters around its rated value with a 1-sigma of 8%. A failure is
+   injected at a random time during the burn. These are placeholders for typical early-flight reliability, not
+   data for any real engine. Sampled on a separate seeded stream so the existing dispersion draws are untouched. */
+const REL_RATES={coreOut:.015,boosterOut:.02,structSigma:.08};
+function relModes(rows,n,rel){
+ const frac=a=>a.length?a.filter(r=>r.out==='ORBIT').length/a.length:null;
+ const core=rows.filter(r=>r.core),boo=rows.filter(r=>r.booster),none=rows.filter(r=>!r.failed),brk=rows.filter(r=>r.out==='BREAKUP');
+ return {rates:rel,coreOut:{count:core.length,pOrbitGiven:frac(core)},boosterOut:{count:boo.length,pOrbitGiven:frac(boo)},structural:{breakups:brk.length},noInjectedFailure:{count:none.length,pOrbitGiven:frac(none)}};
+}
 function monteCarlo(b,opt){
  opt=opt||{}; const n=Math.max(1,Math.min(opt.n||200,2000)); const sg=Object.assign({},MC_SIGMA,opt.sigma||{});
  let seed=(opt.seed==null?12345:opt.seed)>>>0; const rnd=()=>{seed=(seed+0x6D2B79F5)>>>0;let t=seed;t=Math.imul(t^t>>>15,t|1);t^=t+Math.imul(t^t>>>7,t|61);return((t^t>>>14)>>>0)/4294967296;};
  const gauss=()=>{const u=Math.max(1e-12,rnd()),v=rnd();return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v);};
  const keys=Object.keys(MC_SIGMA),rows=[],counts={};
+ const rel=opt.reliability?Object.assign({},REL_RATES,opt.rates||{}):null; if(rel) for(const k of ['coreOut','boosterOut']) if(!(rel[k]>=0&&rel[k]<=1)) throw new Error('rate '+k+' must be between 0 and 1');
+ let s2=((opt.seed==null?12345:opt.seed)^0x9E3779B9)>>>0; const rnd2=()=>{s2=(s2+0x6D2B79F5)>>>0;let t=s2;t=Math.imul(t^t>>>15,t|1);t^=t+Math.imul(t^t>>>7,t|61);return((t^t>>>14)>>>0)/4294967296;};
+ const gauss2=()=>{const u=Math.max(1e-12,rnd2()),v=rnd2();return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v);};
  for(let i=0;i<n;i++){
   const mc={};keys.forEach(k=>{const c=opt.center&&opt.center[k];mc[k]=c==null?(k==='wind'?Math.abs(sg[k]*gauss()):Math.max(.2,1+sg[k]*gauss())):(k==='wind'?Math.max(0,c+sg[k]*gauss()):Math.max(.2,c+sg[k]*gauss()));});
+  let inj=null;
+  if(rel){ const base=newFlight(b,null); mc.struct=Math.max(.3,1+rel.structSigma*gauss2()); inj={};
+   const burnT=(e)=>e.prop/(e.thrust/(e.isp*G0));
+   if(rnd2()<rel.coreOut) inj.core={t:(.02+.98*rnd2())*burnT(base.core)};
+   const bl=[]; base.boosters.forEach((bo,i)=>{ if(rnd2()<rel.boosterOut) bl.push({i,t:(.02+.98*rnd2())*burnT(bo)}); }); if(bl.length) inj.boosters=bl;
+   if(inj.core||inj.boosters) mc.fail=inj; }
   const f=newFlight(b,mc);let c=0;while(f.phase==='burn'&&c++<80000)stepFlight(f);if(f.phase==='shake')f.outcome='PAD_CRASH';
-  const out=f.outcome||'SUBORBITAL';counts[out]=(counts[out]||0)+1;rows.push({mc,out,ap:f.maxY/1000});
+  const out=f.outcome||'SUBORBITAL';counts[out]=(counts[out]||0)+1;rows.push({mc,out,ap:f.maxY/1000,failed:!!(inj&&(inj.core||inj.boosters)),core:!!(inj&&inj.core),booster:!!(inj&&inj.boosters)});
  }
  const ap=rows.map(r=>r.ap).sort((a,b)=>a-b),q=p=>ap[Math.min(ap.length-1,Math.floor(p*(ap.length-1)+.5))];
  const mean=ap.reduce((a,b)=>a+b,0)/n,sd=Math.sqrt(ap.reduce((a,b)=>a+(b-mean)*(b-mean),0)/n);
@@ -609,7 +636,7 @@ function monteCarlo(b,opt){
  const lo=ap[0],hi=ap[ap.length-1],B=12,w=(hi-lo)/B||1,hist=Array(B).fill(0);ap.forEach(a=>{hist[Math.min(B-1,Math.floor((a-lo)/w))]++;});
  const nominal=runHeadless(b);
  return {n,seed:opt.seed==null?12345:opt.seed,sigma:sg,nominal:{outcome:nominal.outcome,apogeeKm:nominal.maxY/1000},outcomes:counts,
-  pOrbit:(counts.ORBIT||0)/n,pReach:ap.filter(a=>a>=TARGET_ALT/1000).length/n,apogeeKm:{mean,sd,min:lo,p5:q(.05),p50:q(.5),p95:q(.95),max:hi},hist:{lo,width:w,bins:hist},sens};
+  failureModes:rel?relModes(rows,n,rel):null,pOrbit:(counts.ORBIT||0)/n,pReach:ap.filter(a=>a>=TARGET_ALT/1000).length/n,apogeeKm:{mean,sd,min:lo,p5:q(.05),p50:q(.5),p95:q(.95),max:hi},hist:{lo,width:w,bins:hist},sens};
 }
 
 /* Design optimizer. Exhaustively tries every booster mix (0-2 boosters across both types) and every built-in
@@ -617,7 +644,7 @@ function monteCarlo(b,opt){
    those that pass every gate and reach orbit, ranks them by the chosen objective, then Monte-Carlo-checks the
    best ones so a design only counts as robust if it reaches orbit in at least minP of dispersed flights. */
 function optimizeDesign(b,opt){
- opt=opt||{}; const obj=opt.objective||'cost', minP=opt.minP==null?.9:opt.minP, nmc=opt.n||150, top=opt.top||5;
+ opt=opt||{}; const mcOpt=x=>Object.assign(x,opt.reliability?{reliability:true,rates:opt.rates}:{}); const obj=opt.objective||'cost', minP=opt.minP==null?.9:opt.minP, nmc=opt.n||150, top=opt.top||5;
  const score={cost:(f)=>f.d.cost,efficiency:(f)=>-efficiency(f.d),mass:(f)=>f.d.mass,time:(f)=>f.d.days}[obj]||null; if(!score) throw new Error('unknown objective '+obj);
  const bid=PARTS.filter(p=>p.booster).map(p=>p.id), mats=Object.keys(MATS).filter(k=>k!=='custom');
  const mixes=[]; for(let a=0;a<=2;a++)for(let c=0;a+c<=2;c++)mixes.push([a,c]);
@@ -631,10 +658,10 @@ function optimizeDesign(b,opt){
  const label=(c)=>{const bs=bid.map(id=>count(c,id)?count(c,id)+'× '+PBY[id].name:'').filter(Boolean).join(' + ')||'no boosters';return bs+', '+MATS[c.mat].n;};
  const out=[]; let checked=0;
  for(const r of all){ if(out.length>=top||checked>=40)break; checked++;
-  const mc=monteCarlo(r.b,{n:nmc,seed:opt.seed==null?12345:opt.seed});
+  const mc=monteCarlo(r.b,mcOpt({n:nmc,seed:opt.seed==null?12345:opt.seed}));
   if(mc.pOrbit>=minP) out.push({label:label(r.b),b:r.b,cost:r.f.d.cost,mass:r.f.d.mass,days:r.f.d.days,eff:r.eff,apogeeKm:r.f.maxY/1000,pOrbit:mc.pOrbit,p5:mc.apogeeKm.p5});
  }
- const cur=runHeadless(b), cmc=monteCarlo(b,{n:nmc,seed:opt.seed==null?12345:opt.seed});
+ const cur=runHeadless(b), cmc=monteCarlo(b,mcOpt({n:nmc,seed:opt.seed==null?12345:opt.seed}));
  return {objective:obj,minP,evaluated,feasible:all.length,checked,
   baseline:{label:label(b),cost:cur.d.cost,mass:cur.d.mass,days:cur.d.days,eff:efficiency(cur.d),outcome:cur.outcome,pOrbit:cmc.pOrbit},candidates:out};
 }
@@ -763,4 +790,4 @@ const EXAMPLES={
  B:{name:'B · Clean orbit',counts:{camera:1,'solar-wing':1,'booster-side':1},mat:'al-standard',crew:4},
  C:{name:'C · Heavy hauler',counts:{'booster-heavy':2,radar:1,spectrometer:1,'solar-wing':1,rtg:1},mat:'al-lithium',crew:4}
 };
-if(typeof module!=='undefined') module.exports={suitAll,LIM,G0,TARGET_ALT,DT,recommend,DESTS,PURPS,FUELS,PROPS,suitability,blend,setCustom,USES,WORLD_TIP,CONST,DEF_COMP,DEFAULT_BUDGET,WORLDS,improve,neighbors,evalBuild,runHeadless,tornado,sweep2D,sweepCell,tradeStudy,tradeCandidates,tradePoint,tradeFront,SWEEP_PARAMS,transferPlan,transferCheck,missionTimeline,deltaVBudget,orbitFromState,stageBudget,pressureFraction,engineScale,SL_FRAC,dragFactor,MACH_DRAG,Q_LIMIT_PA,atmosphere,windShape,monteCarlo,MC_SIGMA,optimizeDesign,advise,EXAMPLES,MATS,userMaterial,validateUserMaterial,PARTS,efficiency,failures,newFlight,stepFlight,idealDeltaV,vehicleReport,gateReport,COMPETITION,DRAG_CDA,twrOf,deltaVIdeal,massFlow,gravityAt,netPower,validationReport,MODEL_ASSUMPTIONS,missionReport,reportHTML,count,PITCH_PROGRAMS,pitchAt,pitchKey};
+if(typeof module!=='undefined') module.exports={suitAll,LIM,G0,TARGET_ALT,DT,recommend,DESTS,PURPS,FUELS,PROPS,suitability,blend,setCustom,USES,WORLD_TIP,CONST,DEF_COMP,DEFAULT_BUDGET,WORLDS,improve,neighbors,evalBuild,runHeadless,REL_RATES,tornado,sweep2D,sweepCell,tradeStudy,tradeCandidates,tradePoint,tradeFront,SWEEP_PARAMS,transferPlan,transferCheck,missionTimeline,deltaVBudget,orbitFromState,stageBudget,pressureFraction,engineScale,SL_FRAC,dragFactor,MACH_DRAG,Q_LIMIT_PA,atmosphere,windShape,monteCarlo,MC_SIGMA,optimizeDesign,advise,EXAMPLES,MATS,userMaterial,validateUserMaterial,PARTS,efficiency,failures,newFlight,stepFlight,idealDeltaV,vehicleReport,gateReport,COMPETITION,DRAG_CDA,twrOf,deltaVIdeal,massFlow,gravityAt,netPower,validationReport,MODEL_ASSUMPTIONS,missionReport,reportHTML,count,PITCH_PROGRAMS,pitchAt,pitchKey};
