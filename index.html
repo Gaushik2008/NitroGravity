@@ -263,6 +263,7 @@ input[type=range]{width:100%;accent-color:var(--thrust)}
 .gc p{margin:0;font-size:13px;color:var(--muted);line-height:1.55}
 .gc .v{font:500 20px var(--mono);letter-spacing:-.03em}
 .mc{background:rgba(255,255,255,.03);border:1px solid var(--line);border-radius:18px;padding:16px}.mc h3{font:600 12px var(--display);letter-spacing:.16em;text-transform:uppercase;color:var(--muted);margin:0 0 6px}.mcn,.mcs{font-size:12px;color:var(--muted);margin:4px 0}.mcg{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px;margin:10px 0}.mcg b{display:block;font:600 22px var(--display)}.mcg span{font-size:12px;color:var(--muted)}.mch{display:flex;align-items:flex-end;gap:3px;height:60px;margin:8px 0}.mch i{flex:1;background:var(--cyan);opacity:.55;border-radius:3px 3px 0 0}.mch i.hi{background:var(--thrust);opacity:1}
+.trn{display:flex;flex-direction:column;gap:6px;margin:10px 0}.trr{display:grid;grid-template-columns:minmax(120px,1.1fr) 2fr 64px;gap:8px;align-items:center;font-size:12px}.trr span{color:var(--muted)}.trr em{font:12px var(--mono);font-style:normal;text-align:right}.trb{position:relative;height:12px;background:rgba(255,255,255,.04);border-radius:6px}.trb:after{content:"";position:absolute;left:50%;top:-2px;bottom:-2px;width:1px;background:var(--line2)}.trb i{position:absolute;top:0;bottom:0;border-radius:6px}.trb i.up{background:var(--cyan)}.trb i.dn{background:var(--thrust)}.hm{border-collapse:collapse;font:12px var(--mono);width:100%}.hm th{color:var(--muted);font-weight:500;padding:4px 6px;text-align:center}.hm td{padding:6px 4px;text-align:center;border:1px solid rgba(255,255,255,.05)}#swOut select{background:rgba(255,255,255,.05);color:inherit;border:1px solid var(--line2);border-radius:10px;padding:6px 8px}
 .charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:10px}
 .charts svg{width:100%;height:auto;background:rgba(255,255,255,.03);border:1px solid var(--line);border-radius:18px}
 .charts text{fill:var(--muted);font:10px var(--mono)} .charts .ln{stroke:var(--cyan);fill:none;stroke-width:2} .charts .ax{stroke:var(--line2);stroke-width:1} .charts .ev{stroke:var(--thrust);stroke-dasharray:3 3;stroke-width:1} .charts circle{fill:var(--thrust)}
@@ -696,8 +697,8 @@ const Q_LIMIT_PA=35000;
    fractions below are assumed typical values (liquid core 0.90, solid boosters 0.93), not engine data.
    The T/W gate still uses the rated vacuum thrust, as it always has. */
 const SL_FRAC={core:.9,booster:.93};
-function pressureFraction(W,y,rhoScale){
- if(W.layered) return atmosphere(y).p/101325;
+function pressureFraction(W,y,rhoScale,A){
+ if(W.layered) return (A||atmosphere(y)).p/101325;
  if(!(W.rho>0)) return 0;
  return Math.min(1,W.rho*Math.exp(-y/W.H)*(rhoScale||1)/1.225);
 }
@@ -1069,15 +1070,15 @@ function stepFlight(f){
  if(f.phase==='done'||f.phase==='crash'||f.phase==='breakup') return;
  if(f.phase==='shake'){ f.t+=dt; if(f.t>2.8){ f.phase='crash'; f.outcome='PAD_CRASH'; ev(f,'Thrust below weight margin. Vehicle lost on the pad.'); } return; }
  let F=0;
- let Fv=0; f.pf=pressureFraction(f.W,f.y,f.mc?f.mc.rho:1); const sfC=engineScale('core',f.pf),sfB=engineScale('booster',f.pf);
+ let Fv=0; const A=f.W.layered?atmosphere(f.y):null; f.pf=pressureFraction(f.W,f.y,f.mc?f.mc.rho:1,A); const sfC=engineScale('core',f.pf),sfB=engineScale('booster',f.pf);
  if(f.core.prop>0){ const dm=Math.min(f.core.prop,f.core.thrust/(f.core.isp*G0)*dt); {const q0=f.core.thrust*dm/(f.core.thrust/(f.core.isp*G0)*dt); Fv+=q0; F+=q0*sfC;} f.core.prop-=dm; }
  for(const b of f.boosters){ if(b.attached&&b.prop>0){ const full=b.thrust/(b.isp*G0)*dt; const dm=Math.min(b.prop,full); F+=b.thrust*sfB*dm/full; Fv+=b.thrust*dm/full; b.prop-=dm; if(b.prop<=0){ b.attached=false; f.jett.push(b); ev(f,'Booster separation at '+(f.y/1000).toFixed(1)+' km'); } } }
  f.thrusting=F>0;
  const m=fmass(f);
- const W=f.W;const rho=(W.layered?atmosphere(f.y).rho:W.rho*Math.exp(-f.y/W.H))*(f.mc?f.mc.rho:1);
+ const W=f.W;const rho=(W.layered?A.rho:W.rho*Math.exp(-f.y/W.H))*(f.mc?f.mc.rho:1);
  const wnd=(f.mc&&f.mc.wind&&W.layered)?f.mc.wind*windShape(f.y):0,vrel=Math.sqrt(f.v*f.v+wnd*wnd);
  const spd=f.twoD?Math.sqrt((f.vx-wnd)*(f.vx-wnd)+f.v*f.v):vrel;
- const Mach=W.layered?spd/atmosphere(f.y).a:0; if(Mach>f.maxMach) f.maxMach=Mach;
+ const Mach=W.layered?spd/A.a:0; if(Mach>f.maxMach) f.maxMach=Mach;
  const cda=DRAG_CDA*(W.layered&&!f.flatDrag?dragFactor(Mach):1)*(f.mc?f.mc.drag:1);
  const g=W.g*Math.pow(W.R/(W.R+f.y),2);
  let a;
@@ -1177,6 +1178,63 @@ function transferCheck(b,dest,opt){
  const prop=payload*(Math.exp(p.beyondLeoMs/(isp*G0))-1);
  return Object.assign({},p,{vehicleIdealMs:ideal,shortfallMs:Math.max(0,p.totalMs-ideal),coversIt:ideal>=p.totalMs,payloadKg:payload,isp,upperStagePropKg:prop,upperStageFitsPad:payload+prop+d.mass<=COMPETITION.mass});
 }
+
+/* Sensitivity and trade studies. All numbers come from the same flight model.
+   SWEEP_PARAMS: what can be swept. Everything except wind is a multiplier on the nominal value (1 = as
+   designed); wind is a jet-stream speed in m/s (0 = calm). */
+const SWEEP_PARAMS={thrust:{n:'Thrust',lo:.9,hi:1.1,unit:'x'},isp:{n:'Isp',lo:.95,hi:1.05,unit:'x'},drag:{n:'Drag area',lo:.7,hi:1.5,unit:'x'},mass:{n:'Dry mass',lo:.9,hi:1.15,unit:'x'},rho:{n:'Air density',lo:.8,hi:1.2,unit:'x'},wind:{n:'Wind',lo:0,hi:40,unit:'m/s'}};
+function flyWith(b,mc){ const f=newFlight(b,mc); let c=0; while(f.phase==='burn'&&c++<80000) stepFlight(f); if(f.phase==='shake') f.outcome='PAD_CRASH'; return f; }
+const NEUTRAL_MC=()=>({thrust:1,isp:1,drag:1,mass:1,rho:1,wind:0});
+/* One-at-a-time ("tornado") sensitivity: each input moved to its low and high value with everything else
+   nominal, apogee recorded. Sorted by swing, largest first. */
+function tornado(b){
+ const base=flyWith(b,NEUTRAL_MC()).maxY/1000;
+ const rows=Object.keys(SWEEP_PARAMS).map(k=>{const P=SWEEP_PARAMS[k],lo=NEUTRAL_MC(),hi=NEUTRAL_MC();lo[k]=P.lo;hi[k]=P.hi;const a=flyWith(b,lo).maxY/1000,c=flyWith(b,hi).maxY/1000;return {input:k,name:P.n,lo:P.lo,hi:P.hi,unit:P.unit,apogeeAtLoKm:a,apogeeAtHiKm:c,swingKm:Math.abs(c-a)};});
+ rows.sort((x,y)=>y.swingKm-x.swingKm);
+ return {nominalApogeeKm:base,rows};
+}
+/* Two-parameter sweep on a grid. metric 'apogee' flies one calm deterministic flight per cell; metric
+   'pOrbit' runs a seeded Monte Carlo (n flights) per cell centred on that cell's two values. */
+function sweepCell(b,xk,yk,xv,yv,metric,n,seed){
+ const mc=NEUTRAL_MC(); mc[xk]=xv; mc[yk]=yv;
+ if(metric==='apogee'){ const f=flyWith(b,mc); return {apogeeKm:f.maxY/1000,outcome:f.outcome||'SUBORBITAL'}; }
+ const center={}; center[xk]=xv; center[yk]=yv; const sg={}; sg[xk]=0; sg[yk]=0;
+ const r=monteCarlo(b,{n:n||30,seed:seed==null?12345:seed,center,sigma:sg}); return {pOrbit:r.pOrbit,apogeeKm:r.apogeeKm.p50};
+}
+function sweep2D(b,opt){
+ opt=opt||{}; const xk=opt.x||'thrust',yk=opt.y||'drag'; if(!SWEEP_PARAMS[xk]||!SWEEP_PARAMS[yk]||xk===yk) throw new Error('pick two different sweep parameters');
+ const metric=opt.metric||'pOrbit',nx=Math.max(2,Math.min(opt.nx||7,15)),ny=Math.max(2,Math.min(opt.ny||7,15)),n=opt.n||30;
+ const X=SWEEP_PARAMS[xk],Y=SWEEP_PARAMS[yk],xr=opt.xRange||[X.lo,X.hi],yr=opt.yRange||[Y.lo,Y.hi];
+ const xs=[],ys=[],cells=[]; for(let i=0;i<nx;i++)xs.push(xr[0]+(xr[1]-xr[0])*i/(nx-1)); for(let j=0;j<ny;j++)ys.push(yr[0]+(yr[1]-yr[0])*j/(ny-1));
+ for(let j=0;j<ny;j++){ const row=[]; for(let i=0;i<nx;i++){
+  row.push(sweepCell(b,xk,yk,xs[i],ys[j],metric,n,opt.seed));
+ } cells.push(row); }
+ return {x:{key:xk,name:X.n,unit:X.unit,values:xs},y:{key:yk,name:Y.n,unit:Y.unit,values:ys},metric,n,cells};
+}
+/* Cost versus robustness. Every booster mix and structural material (payload and crew kept) that passes all
+   gates, each with its Monte Carlo chance of reaching orbit. A design is on the Pareto front when no other
+   design is both cheaper (or equal) and more likely to reach orbit (or equal), with at least one strictly better. */
+function tradeCandidates(b){
+ const bid=PARTS.filter(p=>p.booster).map(p=>p.id),mats=Object.keys(MATS).filter(k=>k!=='custom');
+ const mixes=[]; for(let a=0;a<=2;a++)for(let c=0;a+c<=2;c++)mixes.push([a,c]);
+ const label=(c)=>{const bs=bid.map(id=>count(c,id)?count(c,id)+'× '+PBY[id].name:'').filter(Boolean).join(' + ')||'no boosters';return bs+', '+MATS[c.mat].n;};
+ const out=[];
+ for(const m of mats)for(const mx of mixes){
+  const c=clone(b); c.mat=m; bid.forEach((id,i)=>{c.counts[id]=mx[i]||0;}); if(!bid.every((id,i)=>count(c,id)===(mx[i]||0)))continue;
+  const f=runHeadless(c); if(!f.d.allPass) continue;
+  out.push({label:label(c),b:c,cost:f.d.cost,mass:f.d.mass,eff:efficiency(f.d),nominalOutcome:f.outcome});
+ }
+ return out;
+}
+function tradePoint(c,n,seed){ const r=monteCarlo(c.b,{n:n||100,seed:seed==null?12345:seed}); return Object.assign({},c,{pOrbit:r.pOrbit,apogeeP50Km:r.apogeeKm.p50}); }
+function tradeFront(pts){
+ pts.forEach(p=>{p.pareto=!pts.some(q=>q!==p&&q.cost<=p.cost&&q.pOrbit>=p.pOrbit&&(q.cost<p.cost||q.pOrbit>p.pOrbit));});
+ return pts.filter(p=>p.pareto).sort((x,y)=>x.cost-y.cost||y.pOrbit-x.pOrbit);
+}
+function tradeStudy(b,opt){
+ opt=opt||{}; const pts=tradeCandidates(b).map(c=>tradePoint(c,opt.n||100,opt.seed));
+ const front=tradeFront(pts); return {points:pts,front,evaluated:pts.length};
+}
 function runHeadless(b){ const f=newFlight(b); let n=0; while(f.phase==='burn'&&n++<80000) stepFlight(f); if(f.phase==='shake'){ f.outcome='PAD_CRASH'; } return f; }
 
 /* Monte Carlo dispersion analysis. Re-flies the same deterministic model many times with each uncertain
@@ -1189,7 +1247,7 @@ function monteCarlo(b,opt){
  const gauss=()=>{const u=Math.max(1e-12,rnd()),v=rnd();return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v);};
  const keys=Object.keys(MC_SIGMA),rows=[],counts={};
  for(let i=0;i<n;i++){
-  const mc={};keys.forEach(k=>{mc[k]=k==='wind'?Math.abs(sg[k]*gauss()):Math.max(.2,1+sg[k]*gauss());});
+  const mc={};keys.forEach(k=>{const c=opt.center&&opt.center[k];mc[k]=c==null?(k==='wind'?Math.abs(sg[k]*gauss()):Math.max(.2,1+sg[k]*gauss())):(k==='wind'?Math.max(0,c+sg[k]*gauss()):Math.max(.2,c+sg[k]*gauss()));});
   const f=newFlight(b,mc);let c=0;while(f.phase==='burn'&&c++<80000)stepFlight(f);if(f.phase==='shake')f.outcome='PAD_CRASH';
   const out=f.outcome||'SUBORBITAL';counts[out]=(counts[out]||0)+1;rows.push({mc,out,ap:f.maxY/1000});
  }
@@ -1354,7 +1412,7 @@ const EXAMPLES={
  B:{name:'B · Clean orbit',counts:{camera:1,'solar-wing':1,'booster-side':1},mat:'al-standard',crew:4},
  C:{name:'C · Heavy hauler',counts:{'booster-heavy':2,radar:1,spectrometer:1,'solar-wing':1,rtg:1},mat:'al-lithium',crew:4}
 };
-if(typeof module!=='undefined') module.exports={suitAll,LIM,G0,TARGET_ALT,DT,recommend,DESTS,PURPS,FUELS,PROPS,suitability,blend,setCustom,USES,WORLD_TIP,CONST,DEF_COMP,DEFAULT_BUDGET,WORLDS,improve,neighbors,evalBuild,runHeadless,transferPlan,transferCheck,missionTimeline,deltaVBudget,orbitFromState,stageBudget,pressureFraction,engineScale,SL_FRAC,dragFactor,MACH_DRAG,Q_LIMIT_PA,atmosphere,windShape,monteCarlo,MC_SIGMA,optimizeDesign,advise,EXAMPLES,MATS,userMaterial,validateUserMaterial,PARTS,efficiency,failures,newFlight,stepFlight,idealDeltaV,vehicleReport,gateReport,COMPETITION,DRAG_CDA,twrOf,deltaVIdeal,massFlow,gravityAt,netPower,validationReport,MODEL_ASSUMPTIONS,missionReport,reportHTML,count,PITCH_PROGRAMS,pitchAt,pitchKey};
+if(typeof module!=='undefined') module.exports={suitAll,LIM,G0,TARGET_ALT,DT,recommend,DESTS,PURPS,FUELS,PROPS,suitability,blend,setCustom,USES,WORLD_TIP,CONST,DEF_COMP,DEFAULT_BUDGET,WORLDS,improve,neighbors,evalBuild,runHeadless,tornado,sweep2D,sweepCell,tradeStudy,tradeCandidates,tradePoint,tradeFront,SWEEP_PARAMS,transferPlan,transferCheck,missionTimeline,deltaVBudget,orbitFromState,stageBudget,pressureFraction,engineScale,SL_FRAC,dragFactor,MACH_DRAG,Q_LIMIT_PA,atmosphere,windShape,monteCarlo,MC_SIGMA,optimizeDesign,advise,EXAMPLES,MATS,userMaterial,validateUserMaterial,PARTS,efficiency,failures,newFlight,stepFlight,idealDeltaV,vehicleReport,gateReport,COMPETITION,DRAG_CDA,twrOf,deltaVIdeal,massFlow,gravityAt,netPower,validationReport,MODEL_ASSUMPTIONS,missionReport,reportHTML,count,PITCH_PROGRAMS,pitchAt,pitchKey};
 
 </script>
 <script>
@@ -2921,12 +2979,41 @@ function exportReport(kind){
  }catch(err){banner('Could not build the report: '+err.message);console.error(err);}}
 
 function optCard(){
- const box=$('#optOut');if(!box)return;const obj=($('#optObj')||{}).value||'cost';const r=optimizeDesign(build,{objective:obj,n:150});window._opt=r.candidates;
+ const box=$('#optOut');if(!box)return;const obj=($('#optObj')||{}).value||'cost';
+ if(!box.dataset.run){box.dataset.run='1';box.insertAdjacentHTML('beforeend','<p class="mcs">Searching and flying dispersed flights...</p>');setTimeout(()=>{optCard();},30);return;}
+ delete box.dataset.run;const r=optimizeDesign(build,{objective:obj,n:80});window._opt=r.candidates;
  const nm={cost:'cost',efficiency:'efficiency',mass:'mass',time:'build time'}[obj];
  const row=(c,i)=>'<div class="fix"><div><b>'+c.label+'</b><p>'+money(c.cost)+', '+Math.round(c.mass)+' kg, '+c.days.toFixed(1)+' days, efficiency '+c.eff+'. Reaches orbit in '+Math.round(c.pOrbit*100)+'% of dispersed flights.</p></div><button class="btn pri" data-optapply="'+i+'">Apply</button></div>';
  box.innerHTML='<p class="mcs">Searched '+r.evaluated+' designs, '+r.feasible+' pass every gate. Your current design: '+money(r.baseline.cost)+', efficiency '+r.baseline.eff+', '+Math.round(r.baseline.pOrbit*100)+'% robust. Ranked by '+nm+'.</p>'
   +(r.candidates.length?'<div class="list">'+r.candidates.map(row).join('')+'</div>':'<p class="fine">No design in this space reaches orbit reliably. Try adding payload-friendly changes by hand or relax the mission.</p>')
   +'<button class="btn" data-deb="opt">Search again</button>';
+}
+/* ---------- trade studies (debrief) ---------- */
+function tornadoHTML(){
+ const T=tornado(build),mx=Math.max(1,...T.rows.map(r=>Math.max(Math.abs(r.apogeeAtLoKm-T.nominalApogeeKm),Math.abs(r.apogeeAtHiKm-T.nominalApogeeKm))));
+ const fmt=(r,v)=>r.unit==='m/s'?v+' m/s':(v===1?'1.00':v.toFixed(2))+'x';
+ return '<div class="trn">'+T.rows.map(r=>{const dl=r.apogeeAtLoKm-T.nominalApogeeKm,dh=r.apogeeAtHiKm-T.nominalApogeeKm;const seg=(d,lab)=>'<i class="'+(d>=0?'up':'dn')+'" style="width:'+Math.max(1,Math.round(Math.abs(d)/mx*46))+'%;'+(d>=0?'left:50%':'right:50%')+'" title="'+lab+': '+(d>=0?'+':'')+d.toFixed(1)+' km"></i>';return '<div class="trr"><span>'+r.name+' '+fmt(r,r.lo)+' to '+fmt(r,r.hi)+'</span><div class="trb">'+seg(dl,fmt(r,r.lo))+seg(dh,fmt(r,r.hi))+'</div><em>'+r.swingKm.toFixed(1)+' km</em></div>';}).join('')+'</div><p class="mcs">Apogee change from the nominal '+T.nominalApogeeKm.toFixed(0)+' km when one input moves to each end of its range. Bars right of centre raise apogee.</p>';
+}
+function sweepRun(){
+ const out=$('#swOut');if(!out)return;const xk=$('#swX').value,yk=$('#swY').value;if(xk===yk){out.innerHTML='<p class="fine">Pick two different inputs.</p>';return;}
+ const nx=7,ny=7,X=SWEEP_PARAMS[xk],Y=SWEEP_PARAMS[yk],xs=[],ys=[],cells=[];for(let i=0;i<nx;i++)xs.push(X.lo+(X.hi-X.lo)*i/(nx-1));for(let j=0;j<ny;j++)ys.push(Y.lo+(Y.hi-Y.lo)*j/(ny-1));
+ let j=0;const b0=build;const step=()=>{const o=$('#swOut');if(!o)return;const row=[];for(let i=0;i<nx;i++)row.push(sweepCell(b0,xk,yk,xs[i],ys[j],'pOrbit',24));cells.push(row);j++;
+  if(j<ny){o.innerHTML='<p class="mcs">Running sweep: row '+j+' of '+ny+' ('+ny*nx*24+' flights)</p>';setTimeout(step,0);return;}
+  const lab=(P,v)=>P.unit==='m/s'?Math.round(v)+'':v.toFixed(2);
+  let h='<div class="tbw"><table class="hm"><tr><th>'+Y.n+' \\ '+X.n+'</th>'+xs.map(v=>'<th>'+lab(X,v)+'</th>').join('')+'</tr>';
+  for(let r=ny-1;r>=0;r--)h+='<tr><th>'+lab(Y,ys[r])+'</th>'+cells[r].map(c=>'<td style="background:rgba(70,200,140,'+(.08+.8*c.pOrbit).toFixed(2)+')">'+Math.round(c.pOrbit*100)+'%</td>').join('')+'</tr>';
+  o.innerHTML=h+'</table></div><p class="mcs">Chance of reaching orbit, 24 seeded flights per cell with all other inputs held nominal. Centre of the grid is not always the design point; read the axes.</p>';};
+ out.innerHTML='<p class="mcs">Running sweep...</p>';setTimeout(step,0);
+}
+function tradeRun(){
+ const out=$('#trOut');if(!out)return;const cands=tradeCandidates(build),pts=[];let i=0;const b0=build;
+ const step=()=>{const o=$('#trOut');if(!o)return;pts.push(tradePoint(cands[i],60));i++;if(i<cands.length){o.innerHTML='<p class="mcs">Flying design '+i+' of '+cands.length+'...</p>';setTimeout(step,0);return;}
+  const front=tradeFront(pts);window._opt=front;
+  const cx=pts.map(p=>p.cost),cmin=Math.min(...cx),cmax=Math.max(...cx),W=320,H=170,l=34,bt=22,tp=8,rt=10;const X=v=>l+(W-l-rt)*(cmax>cmin?(v-cmin)/(cmax-cmin):.5),Y=v=>H-bt-(H-bt-tp)*v;
+  const fp=front.map(p=>X(p.cost).toFixed(1)+','+Y(p.pOrbit).toFixed(1)).join(' ');
+  const svg='<svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="Cost against chance of reaching orbit"><line class="ax" x1="'+l+'" x2="'+l+'" y1="'+tp+'" y2="'+(H-bt)+'"/><line class="ax" x1="'+l+'" x2="'+(W-rt)+'" y1="'+(H-bt)+'" y2="'+(H-bt)+'"/>'+[0,.5,1].map(v=>'<text x="2" y="'+(Y(v)+3)+'">'+Math.round(v*100)+'%</text>').join('')+'<text x="'+l+'" y="'+(H-6)+'">'+money(cmin)+'</text><text x="'+(W-rt)+'" y="'+(H-6)+'" text-anchor="end">'+money(cmax)+'</text>'+pts.map(p=>'<circle cx="'+X(p.cost).toFixed(1)+'" cy="'+Y(p.pOrbit).toFixed(1)+'" r="'+(p.pareto?4:2.5)+'" style="fill:'+(p.pareto?'var(--thrust)':'var(--muted)')+';opacity:'+(p.pareto?1:.55)+'"><title>'+p.label+': '+money(p.cost)+', '+Math.round(p.pOrbit*100)+'%</title></circle>').join('')+'<polyline class="ln" points="'+fp+'" style="stroke:var(--thrust);stroke-width:1.2;stroke-dasharray:3 3;fill:none"/></svg>';
+  o.innerHTML='<div class="charts">'+svg+'</div><p class="mcs">'+pts.length+' designs pass every gate. Orange points are on the front: nothing else is both cheaper and more likely to reach orbit.</p><div class="list">'+front.map((p,k)=>'<div class="fix"><div><b>'+p.label+'</b><p>'+money(p.cost)+', '+Math.round(p.mass)+' kg, reaches orbit in '+Math.round(p.pOrbit*100)+'% of dispersed flights.</p></div><button class="btn pri" data-optapply="'+k+'">Apply</button></div>').join('')+'</div>';};
+ out.innerHTML='<p class="mcs">Flying '+cands.length+' designs...</p>';setTimeout(step,0);
 }
 function mcCard(){
  const box=$('#mcOut');if(!box)return;const r=monteCarlo(build,{n:300});const mx=Math.max(1,...r.hist.bins);
@@ -2961,6 +3048,7 @@ function showDeb(){
   +(()=>{const tl=missionTimeline(fl),bd=deltaVBudget(fl),R=x=>Math.round(x);if(!tl.length)return '';const row=(n,v,note)=>'<tr><td>'+n+'</td><td>'+R(v)+' m/s</td><td>'+note+'</td></tr>';return '<div class="mc"><h3>Mission timeline</h3><div class="tbw"><table class="tb"><tr><th>T+</th><th>Event</th><th>Altitude</th><th>Speed</th><th>Mass</th></tr>'+tl.map(r=>'<tr><td>'+r.t.toFixed(0)+' s</td><td>'+r.text+'</td><td>'+r.altKm.toFixed(1)+' km</td><td>'+R(r.speedMs)+' m/s</td><td>'+R(r.massKg)+' kg</td></tr>').join('')+'</table></div><h3 style="margin-top:14px">Delta-v budget to engine cutoff</h3><div class="tbw"><table class="tb"><tr><th>Item</th><th>Delta-v</th><th>What it is</th></tr>'+row('Ideal (vacuum)',bd.idealMs,'What the propellant could give with no gravity or air')+row('Gravity loss',-bd.gravityLossMs,'Fighting gravity while thrusting')+row('Drag loss',-bd.dragLossMs,'Air resistance')+row('Back-pressure loss',-bd.backPressureLossMs,'Engines throttled by ambient air')+row('Steering loss',-bd.steeringLossMs,'Thrust not along the flight path')+row('Other',-bd.otherMs,'Rounding and centrifugal relief')+'<tr><th>Speed at cutoff</th><th>'+R(bd.speedAtCutoffMs)+' m/s</th><th></th></tr></table></div></div>';})()
   +(fl.orbit?'<div class="mc"><h3>Orbital insertion</h3><p class="mcn">The orbit the vehicle would coast on from engine cutoff. Spherical, non-rotating world, no drag after cutoff. The mission goal above is still the 100 km line.</p><div class="mcg"><div><b>'+(fl.orbit.apogeeKm==null?'escape':Math.round(fl.orbit.apogeeKm)+' km')+'</b><span>apogee</span></div><div><b>'+(fl.orbit.perigeeKm==null?'n/a':(fl.orbit.perigeeKm<0?'below surface':Math.round(fl.orbit.perigeeKm)+' km'))+'</b><span>perigee</span></div><div><b>'+Math.round(fl.orbit.horizontalSpeed)+' m/s</b><span>sideways speed (circular here: '+Math.round(fl.orbit.circularSpeedHere)+')</span></div></div><p class="mcs">'+fl.orbit.verdict+'</p></div>':'')
   +(()=>{const sb=stageBudget(build);return sb.stages.length?'<div class="mc"><h3>Stage budget (vacuum)</h3><p class="mcn">Thrust and Isp are vacuum values. In air the engines lose thrust to back-pressure (core 10%, boosters 7% at sea level), so real ascent delta-v is lower.</p><div class="tbw"><table class="tb"><tr><th>Phase</th><th>Burn</th><th>Delta-v</th><th>Mass in &rarr; out</th><th>T/W at ignition</th></tr>'+sb.stages.map(r=>'<tr><td>'+r.name+'</td><td>'+r.burn.toFixed(0)+' s</td><td>'+Math.round(r.dv)+' m/s</td><td>'+Math.round(r.m0)+' &rarr; '+Math.round(r.m1)+' kg</td><td>'+r.twr0.toFixed(2)+'</td></tr>').join('')+'<tr><th>Total</th><th></th><th>'+Math.round(sb.totalDv)+' m/s</th><th></th><th></th></tr></table></div></div>':'';})()
+  +'<div class="mc"><h3>Trade studies</h3><p class="mcn">What moves the result most, and what it costs to be robust. Same flight model, seeded, so results repeat.</p>'+tornadoHTML()+'<h3 style="margin-top:14px">Two-input sweep</h3><div id="swOut"><select id="swX" aria-label="Horizontal input">'+Object.keys(SWEEP_PARAMS).map(k=>'<option value="'+k+'"'+(k==='thrust'?' selected':'')+'>'+SWEEP_PARAMS[k].n+'</option>').join('')+'</select> by <select id="swY" aria-label="Vertical input">'+Object.keys(SWEEP_PARAMS).map(k=>'<option value="'+k+'"'+(k==='drag'?' selected':'')+'>'+SWEEP_PARAMS[k].n+'</option>').join('')+'</select> <button class="btn" data-deb="sweep">Run sweep</button></div><h3 style="margin-top:14px">Cost against robustness</h3><div id="trOut"><button class="btn" data-deb="trade">Compare every design</button></div></div>'
   +'<div class="mc"><h3>Design optimizer</h3><p class="mcn">Tries every booster mix and structural material with your payload and crew kept as they are. A design only counts if it passes every gate and reaches orbit in at least 90% of dispersed flights.</p><div id="optOut"><select id="optObj" aria-label="Optimize for"><option value="cost">Lowest cost</option><option value="efficiency">Best efficiency</option><option value="mass">Lowest mass</option><option value="time">Fastest build</option></select> <button class="btn" data-deb="opt">Find best designs</button></div></div>'
   +'<div class="mc"><h3>Dispersion analysis (Monte Carlo)</h3><p class="mcn">Re-flies this design 300 times with assumed small errors in thrust, Isp, drag, mass, air density and wind. Spreads are assumptions, not measured data.</p><div id="mcOut"><button class="btn" data-deb="mc">Run 300 flights</button></div></div>'
   +'<div><h3 style="font:600 12px var(--display);letter-spacing:.16em;text-transform:uppercase;color:var(--muted);margin:0 0 8px">'+(allOk?'Make it cheaper, faster or more efficient':'What to change')+'</h3><div class="list">'+fixes+'</div></div>'
@@ -3044,6 +3132,8 @@ document.addEventListener('click',e=>{
  if(t.dataset.deb==='replay'){backToBuild();launch();return;}
  if(t.dataset.deb==='mc'){mcCard();return;}
  if(t.dataset.deb==='opt'){optCard();return;}
+ if(t.dataset.deb==='sweep'){sweepRun();return;}
+ if(t.dataset.deb==='trade'){tradeRun();return;}
  if(t.dataset.optapply!==undefined){const a=(window._opt||[])[+t.dataset.optapply];if(a){backToBuild();setBuild(clone(a.b),null,'Optimized: '+a.label);}return;}
  if(t.dataset.deb==='rjson'){exportReport('json');return;}
  if(t.dataset.deb==='rprint'){exportReport('print');return;}

@@ -48,8 +48,8 @@ const Q_LIMIT_PA=35000;
    fractions below are assumed typical values (liquid core 0.90, solid boosters 0.93), not engine data.
    The T/W gate still uses the rated vacuum thrust, as it always has. */
 const SL_FRAC={core:.9,booster:.93};
-function pressureFraction(W,y,rhoScale){
- if(W.layered) return atmosphere(y).p/101325;
+function pressureFraction(W,y,rhoScale,A){
+ if(W.layered) return (A||atmosphere(y)).p/101325;
  if(!(W.rho>0)) return 0;
  return Math.min(1,W.rho*Math.exp(-y/W.H)*(rhoScale||1)/1.225);
 }
@@ -421,15 +421,15 @@ function stepFlight(f){
  if(f.phase==='done'||f.phase==='crash'||f.phase==='breakup') return;
  if(f.phase==='shake'){ f.t+=dt; if(f.t>2.8){ f.phase='crash'; f.outcome='PAD_CRASH'; ev(f,'Thrust below weight margin. Vehicle lost on the pad.'); } return; }
  let F=0;
- let Fv=0; f.pf=pressureFraction(f.W,f.y,f.mc?f.mc.rho:1); const sfC=engineScale('core',f.pf),sfB=engineScale('booster',f.pf);
+ let Fv=0; const A=f.W.layered?atmosphere(f.y):null; f.pf=pressureFraction(f.W,f.y,f.mc?f.mc.rho:1,A); const sfC=engineScale('core',f.pf),sfB=engineScale('booster',f.pf);
  if(f.core.prop>0){ const dm=Math.min(f.core.prop,f.core.thrust/(f.core.isp*G0)*dt); {const q0=f.core.thrust*dm/(f.core.thrust/(f.core.isp*G0)*dt); Fv+=q0; F+=q0*sfC;} f.core.prop-=dm; }
  for(const b of f.boosters){ if(b.attached&&b.prop>0){ const full=b.thrust/(b.isp*G0)*dt; const dm=Math.min(b.prop,full); F+=b.thrust*sfB*dm/full; Fv+=b.thrust*dm/full; b.prop-=dm; if(b.prop<=0){ b.attached=false; f.jett.push(b); ev(f,'Booster separation at '+(f.y/1000).toFixed(1)+' km'); } } }
  f.thrusting=F>0;
  const m=fmass(f);
- const W=f.W;const rho=(W.layered?atmosphere(f.y).rho:W.rho*Math.exp(-f.y/W.H))*(f.mc?f.mc.rho:1);
+ const W=f.W;const rho=(W.layered?A.rho:W.rho*Math.exp(-f.y/W.H))*(f.mc?f.mc.rho:1);
  const wnd=(f.mc&&f.mc.wind&&W.layered)?f.mc.wind*windShape(f.y):0,vrel=Math.sqrt(f.v*f.v+wnd*wnd);
  const spd=f.twoD?Math.sqrt((f.vx-wnd)*(f.vx-wnd)+f.v*f.v):vrel;
- const Mach=W.layered?spd/atmosphere(f.y).a:0; if(Mach>f.maxMach) f.maxMach=Mach;
+ const Mach=W.layered?spd/A.a:0; if(Mach>f.maxMach) f.maxMach=Mach;
  const cda=DRAG_CDA*(W.layered&&!f.flatDrag?dragFactor(Mach):1)*(f.mc?f.mc.drag:1);
  const g=W.g*Math.pow(W.R/(W.R+f.y),2);
  let a;
@@ -529,6 +529,63 @@ function transferCheck(b,dest,opt){
  const prop=payload*(Math.exp(p.beyondLeoMs/(isp*G0))-1);
  return Object.assign({},p,{vehicleIdealMs:ideal,shortfallMs:Math.max(0,p.totalMs-ideal),coversIt:ideal>=p.totalMs,payloadKg:payload,isp,upperStagePropKg:prop,upperStageFitsPad:payload+prop+d.mass<=COMPETITION.mass});
 }
+
+/* Sensitivity and trade studies. All numbers come from the same flight model.
+   SWEEP_PARAMS: what can be swept. Everything except wind is a multiplier on the nominal value (1 = as
+   designed); wind is a jet-stream speed in m/s (0 = calm). */
+const SWEEP_PARAMS={thrust:{n:'Thrust',lo:.9,hi:1.1,unit:'x'},isp:{n:'Isp',lo:.95,hi:1.05,unit:'x'},drag:{n:'Drag area',lo:.7,hi:1.5,unit:'x'},mass:{n:'Dry mass',lo:.9,hi:1.15,unit:'x'},rho:{n:'Air density',lo:.8,hi:1.2,unit:'x'},wind:{n:'Wind',lo:0,hi:40,unit:'m/s'}};
+function flyWith(b,mc){ const f=newFlight(b,mc); let c=0; while(f.phase==='burn'&&c++<80000) stepFlight(f); if(f.phase==='shake') f.outcome='PAD_CRASH'; return f; }
+const NEUTRAL_MC=()=>({thrust:1,isp:1,drag:1,mass:1,rho:1,wind:0});
+/* One-at-a-time ("tornado") sensitivity: each input moved to its low and high value with everything else
+   nominal, apogee recorded. Sorted by swing, largest first. */
+function tornado(b){
+ const base=flyWith(b,NEUTRAL_MC()).maxY/1000;
+ const rows=Object.keys(SWEEP_PARAMS).map(k=>{const P=SWEEP_PARAMS[k],lo=NEUTRAL_MC(),hi=NEUTRAL_MC();lo[k]=P.lo;hi[k]=P.hi;const a=flyWith(b,lo).maxY/1000,c=flyWith(b,hi).maxY/1000;return {input:k,name:P.n,lo:P.lo,hi:P.hi,unit:P.unit,apogeeAtLoKm:a,apogeeAtHiKm:c,swingKm:Math.abs(c-a)};});
+ rows.sort((x,y)=>y.swingKm-x.swingKm);
+ return {nominalApogeeKm:base,rows};
+}
+/* Two-parameter sweep on a grid. metric 'apogee' flies one calm deterministic flight per cell; metric
+   'pOrbit' runs a seeded Monte Carlo (n flights) per cell centred on that cell's two values. */
+function sweepCell(b,xk,yk,xv,yv,metric,n,seed){
+ const mc=NEUTRAL_MC(); mc[xk]=xv; mc[yk]=yv;
+ if(metric==='apogee'){ const f=flyWith(b,mc); return {apogeeKm:f.maxY/1000,outcome:f.outcome||'SUBORBITAL'}; }
+ const center={}; center[xk]=xv; center[yk]=yv; const sg={}; sg[xk]=0; sg[yk]=0;
+ const r=monteCarlo(b,{n:n||30,seed:seed==null?12345:seed,center,sigma:sg}); return {pOrbit:r.pOrbit,apogeeKm:r.apogeeKm.p50};
+}
+function sweep2D(b,opt){
+ opt=opt||{}; const xk=opt.x||'thrust',yk=opt.y||'drag'; if(!SWEEP_PARAMS[xk]||!SWEEP_PARAMS[yk]||xk===yk) throw new Error('pick two different sweep parameters');
+ const metric=opt.metric||'pOrbit',nx=Math.max(2,Math.min(opt.nx||7,15)),ny=Math.max(2,Math.min(opt.ny||7,15)),n=opt.n||30;
+ const X=SWEEP_PARAMS[xk],Y=SWEEP_PARAMS[yk],xr=opt.xRange||[X.lo,X.hi],yr=opt.yRange||[Y.lo,Y.hi];
+ const xs=[],ys=[],cells=[]; for(let i=0;i<nx;i++)xs.push(xr[0]+(xr[1]-xr[0])*i/(nx-1)); for(let j=0;j<ny;j++)ys.push(yr[0]+(yr[1]-yr[0])*j/(ny-1));
+ for(let j=0;j<ny;j++){ const row=[]; for(let i=0;i<nx;i++){
+  row.push(sweepCell(b,xk,yk,xs[i],ys[j],metric,n,opt.seed));
+ } cells.push(row); }
+ return {x:{key:xk,name:X.n,unit:X.unit,values:xs},y:{key:yk,name:Y.n,unit:Y.unit,values:ys},metric,n,cells};
+}
+/* Cost versus robustness. Every booster mix and structural material (payload and crew kept) that passes all
+   gates, each with its Monte Carlo chance of reaching orbit. A design is on the Pareto front when no other
+   design is both cheaper (or equal) and more likely to reach orbit (or equal), with at least one strictly better. */
+function tradeCandidates(b){
+ const bid=PARTS.filter(p=>p.booster).map(p=>p.id),mats=Object.keys(MATS).filter(k=>k!=='custom');
+ const mixes=[]; for(let a=0;a<=2;a++)for(let c=0;a+c<=2;c++)mixes.push([a,c]);
+ const label=(c)=>{const bs=bid.map(id=>count(c,id)?count(c,id)+'× '+PBY[id].name:'').filter(Boolean).join(' + ')||'no boosters';return bs+', '+MATS[c.mat].n;};
+ const out=[];
+ for(const m of mats)for(const mx of mixes){
+  const c=clone(b); c.mat=m; bid.forEach((id,i)=>{c.counts[id]=mx[i]||0;}); if(!bid.every((id,i)=>count(c,id)===(mx[i]||0)))continue;
+  const f=runHeadless(c); if(!f.d.allPass) continue;
+  out.push({label:label(c),b:c,cost:f.d.cost,mass:f.d.mass,eff:efficiency(f.d),nominalOutcome:f.outcome});
+ }
+ return out;
+}
+function tradePoint(c,n,seed){ const r=monteCarlo(c.b,{n:n||100,seed:seed==null?12345:seed}); return Object.assign({},c,{pOrbit:r.pOrbit,apogeeP50Km:r.apogeeKm.p50}); }
+function tradeFront(pts){
+ pts.forEach(p=>{p.pareto=!pts.some(q=>q!==p&&q.cost<=p.cost&&q.pOrbit>=p.pOrbit&&(q.cost<p.cost||q.pOrbit>p.pOrbit));});
+ return pts.filter(p=>p.pareto).sort((x,y)=>x.cost-y.cost||y.pOrbit-x.pOrbit);
+}
+function tradeStudy(b,opt){
+ opt=opt||{}; const pts=tradeCandidates(b).map(c=>tradePoint(c,opt.n||100,opt.seed));
+ const front=tradeFront(pts); return {points:pts,front,evaluated:pts.length};
+}
 function runHeadless(b){ const f=newFlight(b); let n=0; while(f.phase==='burn'&&n++<80000) stepFlight(f); if(f.phase==='shake'){ f.outcome='PAD_CRASH'; } return f; }
 
 /* Monte Carlo dispersion analysis. Re-flies the same deterministic model many times with each uncertain
@@ -541,7 +598,7 @@ function monteCarlo(b,opt){
  const gauss=()=>{const u=Math.max(1e-12,rnd()),v=rnd();return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v);};
  const keys=Object.keys(MC_SIGMA),rows=[],counts={};
  for(let i=0;i<n;i++){
-  const mc={};keys.forEach(k=>{mc[k]=k==='wind'?Math.abs(sg[k]*gauss()):Math.max(.2,1+sg[k]*gauss());});
+  const mc={};keys.forEach(k=>{const c=opt.center&&opt.center[k];mc[k]=c==null?(k==='wind'?Math.abs(sg[k]*gauss()):Math.max(.2,1+sg[k]*gauss())):(k==='wind'?Math.max(0,c+sg[k]*gauss()):Math.max(.2,c+sg[k]*gauss()));});
   const f=newFlight(b,mc);let c=0;while(f.phase==='burn'&&c++<80000)stepFlight(f);if(f.phase==='shake')f.outcome='PAD_CRASH';
   const out=f.outcome||'SUBORBITAL';counts[out]=(counts[out]||0)+1;rows.push({mc,out,ap:f.maxY/1000});
  }
@@ -706,4 +763,4 @@ const EXAMPLES={
  B:{name:'B · Clean orbit',counts:{camera:1,'solar-wing':1,'booster-side':1},mat:'al-standard',crew:4},
  C:{name:'C · Heavy hauler',counts:{'booster-heavy':2,radar:1,spectrometer:1,'solar-wing':1,rtg:1},mat:'al-lithium',crew:4}
 };
-if(typeof module!=='undefined') module.exports={suitAll,LIM,G0,TARGET_ALT,DT,recommend,DESTS,PURPS,FUELS,PROPS,suitability,blend,setCustom,USES,WORLD_TIP,CONST,DEF_COMP,DEFAULT_BUDGET,WORLDS,improve,neighbors,evalBuild,runHeadless,transferPlan,transferCheck,missionTimeline,deltaVBudget,orbitFromState,stageBudget,pressureFraction,engineScale,SL_FRAC,dragFactor,MACH_DRAG,Q_LIMIT_PA,atmosphere,windShape,monteCarlo,MC_SIGMA,optimizeDesign,advise,EXAMPLES,MATS,userMaterial,validateUserMaterial,PARTS,efficiency,failures,newFlight,stepFlight,idealDeltaV,vehicleReport,gateReport,COMPETITION,DRAG_CDA,twrOf,deltaVIdeal,massFlow,gravityAt,netPower,validationReport,MODEL_ASSUMPTIONS,missionReport,reportHTML,count,PITCH_PROGRAMS,pitchAt,pitchKey};
+if(typeof module!=='undefined') module.exports={suitAll,LIM,G0,TARGET_ALT,DT,recommend,DESTS,PURPS,FUELS,PROPS,suitability,blend,setCustom,USES,WORLD_TIP,CONST,DEF_COMP,DEFAULT_BUDGET,WORLDS,improve,neighbors,evalBuild,runHeadless,tornado,sweep2D,sweepCell,tradeStudy,tradeCandidates,tradePoint,tradeFront,SWEEP_PARAMS,transferPlan,transferCheck,missionTimeline,deltaVBudget,orbitFromState,stageBudget,pressureFraction,engineScale,SL_FRAC,dragFactor,MACH_DRAG,Q_LIMIT_PA,atmosphere,windShape,monteCarlo,MC_SIGMA,optimizeDesign,advise,EXAMPLES,MATS,userMaterial,validateUserMaterial,PARTS,efficiency,failures,newFlight,stepFlight,idealDeltaV,vehicleReport,gateReport,COMPETITION,DRAG_CDA,twrOf,deltaVIdeal,massFlow,gravityAt,netPower,validationReport,MODEL_ASSUMPTIONS,missionReport,reportHTML,count,PITCH_PROGRAMS,pitchAt,pitchKey};
