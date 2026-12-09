@@ -242,7 +242,8 @@ function gravityAt(W,altM){ if(!(W&&fin(W.g)&&fin(W.R)&&W.R>0&&fin(altM)&&altM>=
 function netPower(genKW,drawKW){ if(!(fin(genKW)&&fin(drawKW)&&genKW>=0&&drawKW>=0)) return null; return genKW-drawKW; }
 /* Documented limits of the flight model, shown next to the validation report. */
 const MODEL_ASSUMPTIONS=[
- 'Vertical, one-dimensional ascent. No pitch-over, so reaching 100 km is not an orbit: orbital speed is never modelled.',
+ 'Ascent is vertical by default (1-D). Choosing a pitch program makes it 2-D (altitude and downrange in one vertical plane, flat-plane thrust tilt from a table indexed by altitude, centrifugal relief of gravity). Neither mode models orbital insertion yet, so reaching 100 km is not an orbit.',
+ 'Pitch programs are simple altitude tables, not guided or optimised trajectories. A pitched flight spends delta-v on horizontal speed, so it can end with a lower apogee than the same vehicle flown straight up.',
  'Thrust is constant per engine (no sea-level to vacuum Isp change). Isp is a fixed number per part.',
  'Drag uses a constant Cd*A of 1.0 m^2 and the US Standard Atmosphere 1976 on Earth (an exponential tail above 86 km) and a simple exponential atmosphere on Mars. Wind is zero in a nominal flight and enters only the dispersion analysis, through relative airspeed. Vehicle shape is not modelled.',
  'Gravity falls off as 1/r^2 with altitude. Earth rotation and oblateness are ignored.',
@@ -277,6 +278,19 @@ function validationReport(){
  add('Mass conservation: launch mass minus burned propellant equals final mass',m0-prop0,m1,1e-6,'kg','');
  for(let i=0;i<40;i++){stepFlight(f);thrustAfter+=f.thrusting?1:0;}
  addBool('Fuel depletion: propellant never negative and thrust stops at zero','prop >= 0, no thrust after cutoff','min prop '+minProp.toFixed(3)+' kg, thrusting steps after cutoff '+thrustAfter,minProp>=0&&thrustAfter===0,'');
+ // 2-D flight: same vacuum, zero-gravity set-up with the thrust held 60 degrees from vertical.
+ {const f2=newFlight({counts:{},mat:'al-standard',crew:4,world:'earth',budget:DEFAULT_BUDGET,pitch:'gentle'});
+  f2.W={n:'Test vacuum',g:0,R:1e12,rho:0,H:1000};f2.pitchTable=[[0,60],[1e12,60]];f2.phase='burn';
+  const mm0=fmass(f2),ii=f2.core.isp;let c2=0;while(!f2.meco&&c2++<200000)stepFlight(f2);
+  const dv2=deltaVIdeal(ii,mm0,fmass(f2)),sp2=Math.hypot(f2.vx,f2.v);
+  add('Zero-g flight at a fixed 60 degree pitch: flight-path angle is 30 degrees above horizontal',30,f2.gamma,.05,'deg','90 - 60');
+  add('Same flight: speed matches the rocket equation',dv2,sp2,dv2*.005,'m/s','speed, not just vertical speed');
+  add('Same flight: horizontal share of the speed is sin 60 degrees',Math.sin(Math.PI/3),f2.vx/sp2,.001,'','');}
+ // The 2-D code with the thrust held vertical must reproduce the original 1-D flight.
+ {const bb=Object.assign({world:'earth',budget:DEFAULT_BUDGET},EXAMPLES.B);const f1=newFlight(bb);let c3=0;while(f1.phase==='burn'&&c3++<80000)stepFlight(f1);
+  const bz=Object.assign({},bb,{pitch:'gentle'});const fz=newFlight(bz);fz.pitchTable=[[0,0],[1e12,0]];c3=0;while(fz.phase==='burn'&&c3++<80000)stepFlight(fz);
+  add('2-D flight with zero pitch reproduces the 1-D apogee (example B)',f1.maxY,fz.maxY,1e-6,'m','same equations when vx = 0');
+  addBool('2-D flight with zero pitch has no downrange','0 m',fz.x.toFixed(6)+' m',fz.x===0&&fz.vx===0,'');}
  // Reproducibility and stability of the real flight.
  const r1=runHeadless(Object.assign({world:'earth',budget:DEFAULT_BUDGET},EXAMPLES.B)),r2=runHeadless(Object.assign({world:'earth',budget:DEFAULT_BUDGET},EXAMPLES.B));
  addBool('Same build flown twice gives identical results',r1.maxY.toFixed(6)+' m',r2.maxY.toFixed(6)+' m',r1.maxY===r2.maxY&&r1.t===r2.t,'deterministic: no random numbers in the flight model');
@@ -295,7 +309,7 @@ function missionReport(b,f,ctx){
  ctx=ctx||{};const vr=vehicleReport(b),gr=gateReport(b),done=!!(f&&f.outcome);
  const gates=gr.rows.map(r=>({id:r.id,name:r.name,unit:r.unit,value:r.value,limit:r.limit,margin:r.margin,pass:r.pass,explain:r.explain,fix:r.fix||''}));
  const flown=done?{outcome:f.outcome,outcomeText:OUTCOME_TEXT[f.outcome]||'',reachedTarget:f.maxY>=TARGET_ALT,apogeeKm:f.maxY/1000,maxQkPa:f.maxQ/1000,
-   flightTimeS:f.t,events:(f.events||[]).map(e=>({t:e.t,text:e.s}))}:null;
+   flightTimeS:f.t,ascent:{program:PITCH_PROGRAMS[f.pitchKey||'vertical'].name,twoD:!!f.twoD,downrangeKm:(f.x||0)/1000,horizontalSpeedMs:f.vx||0,verticalSpeedMs:f.v||0,flightPathDeg:f.twoD?f.gamma:90},events:(f.events||[]).map(e=>({t:e.t,text:e.s}))}:null;
  const smp=Array.isArray(ctx.samples)?ctx.samples:[];const step=Math.max(1,Math.ceil(smp.length/60));
  const verdict=!done?'NOT FLOWN':(f.outcome==='ORBIT'&&gr.allPass)?'TARGET ALTITUDE REACHED, ALL GATES PASSED':'FAILED';
  const refs=Array.isArray(ctx.research)?ctx.research.filter(r=>r&&r.url&&r.title):[];
@@ -305,7 +319,7 @@ function missionReport(b,f,ctx){
   vehicle:{dryMassKg:vr.dryMass,propellantKg:vr.propMass,payloadKg:vr.payloadMass,launchMassKg:vr.wetMass,massMarginKg:vr.massMargin,
    thrustN:vr.thrust,twr:vr.twr,idealDeltaVms:vr.idealDv,netPowerKW:vr.power,costUSD:vr.cost},
   gates:gates,allGatesPass:gr.allPass,flight:flown,verdict:verdict,
-  telemetry:smp.filter((_,i)=>i%step===0).map(p=>({tS:p.t,altKm:p.alt,speedMs:p.v})),
+  telemetry:smp.filter((_,i)=>i%step===0).map(p=>({tS:p.t,altKm:p.alt,speedMs:p.v,downrangeKm:p.x||0})),
   research:{references:refs.map(r=>({title:r.title,url:r.url,organization:r.org||'',retrieved:r.retrieved||''})),
    note:refs.length?'References were supplied by the research tool. Listing a source does not mean its content was verified.':'No research sources are attached to this report.'},
   assumptions:MODEL_ASSUMPTIONS,
@@ -323,10 +337,22 @@ function reportHTML(r){
  +'<h2>Mission</h2><p>'+e(r.mission.purpose)+' Destination: '+e(r.mission.destination)+'. Structure: '+e(r.mission.material)+'. Crew: '+e(r.mission.crew)+'.</p>'+li(r.mission.parts.map(p=>p.count+' x '+p.part))
  +'<h2>Vehicle</h2><table><tr><th>Dry mass</th><th>Propellant</th><th>Payload</th><th>Launch mass</th><th>Mass margin</th><th>Thrust</th><th>T/W</th><th>Ideal delta-v</th><th>Net power</th><th>Cost</th></tr><tr><td>'+n(v.dryMassKg,0)+' kg</td><td>'+n(v.propellantKg,0)+' kg</td><td>'+n(v.payloadKg,0)+' kg</td><td>'+n(v.launchMassKg,0)+' kg</td><td>'+n(v.massMarginKg,0)+' kg</td><td>'+n(v.thrustN/1000,0)+' kN</td><td>'+n(v.twr)+'</td><td>'+n(v.idealDeltaVms,0)+' m/s</td><td>'+n(v.netPowerKW,1)+' kW</td><td>$'+Math.round(v.costUSD).toLocaleString('en-US')+'</td></tr></table>'
  +'<h2>Constraint validation</h2><table><tr><th>Gate</th><th>Value</th><th>Limit</th><th>Margin</th><th>Result</th><th>Why</th></tr>'+rows+'</table>'
- +(fl?'<h2>Flight</h2><p>Apogee '+n(fl.apogeeKm,1)+' km, max dynamic pressure '+n(fl.maxQkPa,1)+' kPa, flight time '+n(fl.flightTimeS,0)+' s.</p>'+li(fl.events.map(x=>'T+'+n(x.t,1)+' s  '+x.text)):'')
+ +(fl?'<h2>Flight</h2><p>Apogee '+n(fl.apogeeKm,1)+' km, max dynamic pressure '+n(fl.maxQkPa,1)+' kPa, flight time '+n(fl.flightTimeS,0)+' s.</p>'+(fl.ascent&&fl.ascent.twoD?'<p>Ascent profile: '+e(fl.ascent.program)+'. Downrange '+n(fl.ascent.downrangeKm,1)+' km, horizontal speed '+n(fl.ascent.horizontalSpeedMs,0)+' m/s, final flight-path angle '+n(fl.ascent.flightPathDeg,0)+' degrees.</p>':'')+li(fl.events.map(x=>'T+'+n(x.t,1)+' s  '+x.text)):'')
  +'<h2>Research references</h2>'+(r.research.references.length?'<ul>'+r.research.references.map(x=>'<li>'+e(x.title)+' ('+e(x.organization)+') '+e(x.url)+'</li>').join('')+'</ul>':'')+'<p><small>'+e(r.research.note)+'</small></p>'
  +'<h2>Assumptions</h2>'+li(r.assumptions)+'<h2>Limitations</h2>'+li(r.limitations)+'</body></html>';
 }
+/* ---------- ascent profile: pitch program ----------
+   'vertical' is the original 1-D flight (straight up, downrange stays zero). The other programs tilt the thrust away from vertical
+   as a function of ALTITUDE, which is a simplification: real vehicles fly a time-based or guided program. Angle is measured from local vertical. */
+const DEG=Math.PI/180;
+const PITCH_PROGRAMS={
+ vertical:{name:'Vertical ascent (1-D)',table:null,note:'No pitch-over. Downrange stays zero. This is the original model.'},
+ gentle:{name:'Gentle pitch program',table:[[0,0],[1000,0],[12000,8],[45000,28],[80000,50],[120000,68]],note:'Straight up past the tower, then a slow pitch-over. Loses less to gravity, builds less downrange.'},
+ standard:{name:'Standard pitch program',table:[[0,0],[1000,0],[10000,14],[35000,45],[60000,68],[90000,82]],note:'Tower clear, then a steady pitch-over toward the horizon. Builds the most downrange speed.'}};
+function pitchKey(b){ return b&&PITCH_PROGRAMS[b.pitch]?b.pitch:'vertical'; }
+function pitchAt(table,alt){ if(!table) return 0; if(!(alt>0)) return table[0][1];
+ for(let i=1;i<table.length;i++){ if(alt<=table[i][0]){ const a=table[i-1],c=table[i]; return a[1]+(c[1]-a[1])*(alt-a[0])/(c[0]-a[0]); } }
+ return table[table.length-1][1]; }
 function newFlight(b,mc){
  const k=x=>mc?mc[x]:1; const d=evalBuild(b); const mmc=matFor(b,PBY['core-stage']);
  let staticDry=0; const boosters=[];
@@ -335,7 +361,8 @@ function newFlight(b,mc){
    if(p.booster) boosters.push({id:p.id,dry:p.dry*mm.m*k('mass'),prop:p.prop,thrust:p.thrust*k('thrust'),isp:p.isp*k('isp'),attached:true});
    else if(p.id!=='core-stage') staticDry+=p.dry*mm.m*k('mass');
   }}
- return {W:WORLDS[b.world||'earth'],d,t:0,y:0,v:0,maxY:0,maxQ:0,q:0,a:0,staticDry,
+ const pk=pitchKey(b);
+ return {W:WORLDS[b.world||'earth'],d,t:0,y:0,v:0,x:0,vx:0,gamma:90,pitch:0,pitchKey:pk,pitchTable:PITCH_PROGRAMS[pk].table,twoD:pk!=='vertical',maxY:0,maxQ:0,q:0,a:0,staticDry,
   core:{dry:PBY['core-stage'].dry*mmc.m*k('mass'),prop:PBY['core-stage'].prop,thrust:PBY['core-stage'].thrust*k('thrust'),isp:PBY['core-stage'].isp*k('isp')},boosters,mc:mc||null,
   phase:d.gates.twr.pass?'burn':'shake',events:[],outcome:null,mq:false,liftoff:false,meco:false,thrusting:false,jett:[]};
 }
@@ -352,10 +379,25 @@ function stepFlight(f){
  const m=fmass(f);
  const W=f.W;const rho=(W.layered?atmosphere(f.y).rho:W.rho*Math.exp(-f.y/W.H))*(f.mc?f.mc.rho:1);
  const wnd=(f.mc&&f.mc.wind&&W.layered)?f.mc.wind*windShape(f.y):0,vrel=Math.sqrt(f.v*f.v+wnd*wnd);
- const drag=0.5*rho*vrel*f.v*DRAG_CDA*(f.mc?f.mc.drag:1);
+ const cda=DRAG_CDA*(f.mc?f.mc.drag:1);
  const g=W.g*Math.pow(W.R/(W.R+f.y),2);
- const a=(F-drag)/m-g;
- f.a=a; f.v+=a*dt; f.y+=f.v*dt; if(f.y<0){f.y=0; if(f.v<0) f.v=0;}
+ let a;
+ if(!f.twoD){
+  /* original 1-D model, kept exactly: straight up, no horizontal motion */
+  const drag=0.5*rho*vrel*f.v*cda; a=(F-drag)/m-g;
+  f.a=a; f.v+=a*dt; f.y+=f.v*dt; if(f.y<0){f.y=0; if(f.v<0) f.v=0;}
+ } else {
+  /* 2-D: altitude y and downrange x in one vertical plane. Thrust is tilted by the pitch program, drag opposes the airspeed vector
+     (wind blows along +x), gravity points down, and the centrifugal term vx^2/(R+y) relieves gravity as horizontal speed builds. */
+  const th=pitchAt(f.pitchTable,f.y)*DEG; f.pitch=th/DEG;
+  const rvx=f.vx-wnd,rvy=f.v,sp=Math.sqrt(rvx*rvx+rvy*rvy),D=0.5*rho*sp*cda;
+  const ax=(F*Math.sin(th)-D*rvx)/m;
+  const ay=(F*Math.cos(th)-D*rvy)/m-g+f.vx*f.vx/(W.R+f.y);
+  a=ay; f.a=Math.sqrt(ax*ax+ay*ay);
+  f.vx+=ax*dt; f.v+=ay*dt; f.y+=f.v*dt; f.x+=f.vx*dt*W.R/(W.R+Math.max(0,f.y));
+  if(f.y<0){ f.y=0; if(f.v<0) f.v=0; }
+  f.gamma=Math.atan2(f.v,f.vx)/DEG;
+ }
  f.t+=dt; if(f.y>f.maxY) f.maxY=f.y;
  const q=0.5*rho*(f.v*f.v+wnd*wnd); f.q=q;
  if(!f.liftoff&&f.y>5){f.liftoff=true; ev(f,'Liftoff');}
@@ -370,6 +412,7 @@ function stepFlight(f){
   if(f.maxY>=TARGET_ALT) f.outcome=f.d.power>1e-9?'ORBIT':'POWER'; else f.outcome='SUBORBITAL';
   ev(f,(f.v>0?'Reached ':'Apogee ')+(f.maxY/1000).toFixed(1)+' km');
  }
+ if(f.twoD&&f.liftoff&&f.y<=0&&f.v<=0&&f.t>5&&f.phase==='burn'){ f.phase='done'; f.outcome='SUBORBITAL'; ev(f,'Fell back to the ground '+(f.x/1000).toFixed(1)+' km downrange'); }
  if(f.t>3000){ f.phase='done'; f.outcome='SUBORBITAL'; }
 }
 function runHeadless(b){ const f=newFlight(b); let n=0; while(f.phase==='burn'&&n++<80000) stepFlight(f); if(f.phase==='shake'){ f.outcome='PAD_CRASH'; } return f; }
@@ -527,4 +570,4 @@ const EXAMPLES={
  B:{name:'B · Clean orbit',counts:{camera:1,'solar-wing':1,'booster-side':1},mat:'al-standard',crew:4},
  C:{name:'C · Heavy hauler',counts:{'booster-heavy':2,radar:1,spectrometer:1,'solar-wing':1,rtg:1},mat:'al-standard',crew:4}
 };
-if(typeof module!=='undefined') module.exports={suitAll,LIM,G0,TARGET_ALT,DT,recommend,DESTS,PURPS,FUELS,PROPS,suitability,blend,setCustom,USES,WORLD_TIP,CONST,DEF_COMP,DEFAULT_BUDGET,WORLDS,improve,neighbors,evalBuild,runHeadless,atmosphere,windShape,monteCarlo,MC_SIGMA,optimizeDesign,advise,EXAMPLES,MATS,userMaterial,validateUserMaterial,PARTS,efficiency,failures,newFlight,stepFlight,idealDeltaV,vehicleReport,gateReport,COMPETITION,DRAG_CDA,twrOf,deltaVIdeal,massFlow,gravityAt,netPower,validationReport,MODEL_ASSUMPTIONS,missionReport,reportHTML,count};
+if(typeof module!=='undefined') module.exports={suitAll,LIM,G0,TARGET_ALT,DT,recommend,DESTS,PURPS,FUELS,PROPS,suitability,blend,setCustom,USES,WORLD_TIP,CONST,DEF_COMP,DEFAULT_BUDGET,WORLDS,improve,neighbors,evalBuild,runHeadless,atmosphere,windShape,monteCarlo,MC_SIGMA,optimizeDesign,advise,EXAMPLES,MATS,userMaterial,validateUserMaterial,PARTS,efficiency,failures,newFlight,stepFlight,idealDeltaV,vehicleReport,gateReport,COMPETITION,DRAG_CDA,twrOf,deltaVIdeal,massFlow,gravityAt,netPower,validationReport,MODEL_ASSUMPTIONS,missionReport,reportHTML,count,PITCH_PROGRAMS,pitchAt,pitchKey};

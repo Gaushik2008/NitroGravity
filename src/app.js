@@ -257,6 +257,8 @@ function frame3D(dt){
   const a=fl?fl.y:0;visAlt+=(a-visAlt)*Math.min(1,dt*14);rky=vis(visAlt);
  }else rky=0;
  rocketRoot.position.set(rkx,rky,rkz);
+ /* Visual only: lean the model to the programmed pitch. The numbers on screen come from the simulation, not from this rotation. */
+ rocketRoot.rotation.z=fl&&fl.twoD&&!exploded?-fl.pitch*Math.PI/180:0;
  {const open=(mode==='countdown'&&cdT<2.4)||mode==='flight'||mode==='ended';
   padArms.forEach(w=>{const tg=open?w.k*1.35:0;w.g.rotation.y+=(tg-w.g.rotation.y)*Math.min(1,dt*(open?2.2:1.2));});
   if(mode==='countdown'&&cdT>0&&cdT<2.8&&R){for(let n=0;n<3;n++){const an=Math.random()*6.28;emit(Math.cos(an)*1.4,.3,Math.sin(an)*1.4,Math.cos(an)*3,2.5+Math.random()*3,Math.sin(an)*3,2.2,.8,.84,.9);}}
@@ -315,7 +317,7 @@ function rmPart(id){if(mode!=='build'||!(build.counts[id]>0))return;const nb=clo
 function setMat(m){if(mode!=='build'||m===build.mat)return;const nb=clone(build);nb.mat=m;blip(420,.1,'sine',.04);setBuild(nb,null,'Structure switched to '+MATS[m].n);}
 let crewPending=false;
 function setCrew(n){if(mode!=='build'||n===build.crew)return;if(!crewPending){hist.push(clone(build));redo.length=0;crewPending=true;}build.crew=n;renderGauges();renderExamples();}
-function loadBuild(b,label){if(mode!=='build')return;const w=build.world;hist.push(clone(build));redo.length=0;const bu=build.budget,cp=build.comp;build=clone(b);build.world=w;build.budget=bu;build.comp=cp;onChange(null,label);}
+function loadBuild(b,label){if(mode!=='build')return;const w=build.world;hist.push(clone(build));redo.length=0;const bu=build.budget,cp=build.comp,pp=build.pitch;build=clone(b);build.world=w;build.budget=bu;build.comp=cp;if(pp)build.pitch=pp;onChange(null,label);}
 
 /* ---------- UI render ---------- */
 function gate(id,ok,label,val,sub,frac,mark,stat){return '<div class="g '+(ok===null?'neutral':ok?'':'bad')+'"><div class="gl">'+label+'</div><div class="gv">'+val+'</div><div class="bar"><i style="width:'+clamp(frac*100,0,100)+'%"></i>'+(mark!=null?'<b style="left:'+mark*100+'%"></b>':'')+'</div><div class="gs"><span class="chip">'+(ok===null?'·':ok?'✓':'✕')+' '+stat+'</span><span>'+sub+'</span></div></div>';}
@@ -381,14 +383,18 @@ function renderCatalog(){
   return '<div class="card"><div class="ct"><b>'+p.name+'</b><span class="cnt">'+(p.fixed?'included':n+' / '+p.max)+'</span></div><div class="chips">'+chips(p)+'</div><div class="act">'+(p.fixed?'<button class="btn" disabled>Required</button>':'<button class="btn" data-rm="'+p.id+'" '+(n?'':'disabled')+' aria-label="Remove one '+p.name+'">−</button><button class="btn pri" data-add="'+p.id+'" '+(can?'':'disabled')+' title="'+why+'" aria-label="Add '+p.name+'">+ Add</button>')+'</div></div>';}).join('');
 }
 function renderExamples(){$('#examples').innerHTML=Object.keys(EXAMPLES).map(k=>'<button class="btn" data-ex="'+k+'">'+EXAMPLES[k].name+'</button>').join('');$('#undo').disabled=!hist.length||mode!=='build';$('#redo').disabled=!redo.length||mode!=='build';}
-function renderAll(){renderGauges();renderTabs();renderCatalog();renderExamples();}
+/* ---------- ascent profile selector ---------- */
+function renderPitch(){const s=$('#pitchSel');if(!s)return;if(!s.options.length)Object.keys(PITCH_PROGRAMS).forEach(k=>{const o=document.createElement('option');o.value=k;o.textContent=PITCH_PROGRAMS[k].name;s.appendChild(o);});
+ s.value=pitchKey(build);s.disabled=mode!=='build';const n=$('#pitchNote');if(n)n.textContent=PITCH_PROGRAMS[pitchKey(build)].note;}
+document.addEventListener('change',e=>{if(e.target.id==='pitchSel'&&mode==='build'){const nb=clone(build);nb.pitch=e.target.value;setBuild(nb,null,'Ascent profile: '+PITCH_PROGRAMS[pitchKey(nb)].name);}});
+function renderAll(){renderGauges();renderTabs();renderCatalog();renderExamples();renderPitch();}
 
 /* ---------- log & HUD ---------- */
 function logEv(s,cls,t){const L=$('#log');const d=document.createElement('div');d.className=cls||'';d.textContent=(t!=null?'T+'+tfmt(t)+'  ':'')+s;L.appendChild(d);while(L.children.length>5)L.removeChild(L.firstChild);if(mode==='build')setTimeout(()=>{if(d.parentNode&&mode==='build')d.remove();},6000);}
 function setStatus(s){$('#status').textContent=s;}
 function updHUD(){if(!fl)return;const stage=fl.boosters.some(b=>b.attached&&b.prop>0)?'1 · core + boosters':fl.core.prop>0?'2 · core':'coast';
  let p=fl.core.prop;fl.boosters.forEach(b=>{if(b.attached)p+=b.prop;});
- const spd=Math.abs(fl.v);$('#tele').innerHTML='<span>T+</span><div>'+tfmt(fl.t)+'</div><span>Altitude</span><div>'+(fl.y>=1000?(fl.y/1000).toFixed(1)+' km':Math.round(fl.y)+' m')+'</div><span>Velocity</span><div>'+Math.round(spd)+' m/s</div><span>Throttle</span><div>'+(fl.core.prop>0?'100%':'0%')+'</div><span>Stage</span><div>'+stage+'</div><span>Fuel</span><div>'+Math.round(100*p/prop0)+'%</div><span>Max-Q</span><div>'+(fl.q/1000).toFixed(1)+' kPa</div>';}
+ const spd=Math.abs(fl.v);$('#tele').innerHTML='<span>T+</span><div>'+tfmt(fl.t)+'</div><span>Altitude</span><div>'+(fl.y>=1000?(fl.y/1000).toFixed(1)+' km':Math.round(fl.y)+' m')+'</div><span>Velocity</span><div>'+Math.round(spd)+' m/s</div><span>Throttle</span><div>'+(fl.core.prop>0?'100%':'0%')+'</div><span>Stage</span><div>'+stage+'</div><span>Fuel</span><div>'+Math.round(100*p/prop0)+'%</div><span>Max-Q</span><div>'+(fl.q/1000).toFixed(1)+' kPa</div>'+(fl.twoD?'<span>Downrange</span><div>'+(fl.x/1000).toFixed(1)+' km</div><span>Flight path</span><div>'+fl.gamma.toFixed(0)+'° · pitch '+fl.pitch.toFixed(0)+'°</div>':'');}
 
 /* ---------- flight ---------- */
 function setLocked(l){document.querySelectorAll('#bay button,#bay input').forEach(b=>{if(b.classList.contains('mute')||b.closest('.sb-h,.sb-nav,.sb-f'))return;b.disabled=l;});if(!l){renderAll();$('#reset').disabled=false;}}
@@ -407,7 +413,7 @@ function tick(dt){
  if(mode==='countdown'){cdT-=dt;const n=Math.ceil(cdT);const c=$('#count');c.hidden=cdT<=0;if(n>=1&&c.textContent!==String(n)){c.textContent=n;c.classList.remove('pop');void c.offsetWidth;c.classList.add('pop');blip(520-n*60,.12,'sine',.04);};if(cdT<=0){c.hidden=true;mode='flight';setStatus('Ascent');ev(fl,'Ignition');flushEv();blip(90,.5,'sawtooth',.06);}return;}
  if(mode!=='flight')return;
  if(!paused){simAcc+=dt*speed;let n=0;while(simAcc>=DT&&n++<400){stepFlight(fl);simAcc-=DT;
-  if(fl.t-lastSample>=1){lastSample=fl.t;samples.push({t:fl.t,alt:fl.y/1000,v:fl.v});}
+  if(fl.t-lastSample>=1){lastSample=fl.t;samples.push({t:fl.t,alt:fl.y/1000,v:fl.v,x:fl.x/1000});}
   if(fl.phase==='done'||fl.phase==='crash'||fl.phase==='breakup'){break;}}}
  flushEv();updHUD();
  let th=0;if(fl.phase==='burn'&&fl.thrusting)th=.7;if(fl.phase==='shake')th=.45;setRumble(th);
@@ -416,7 +422,7 @@ function tick(dt){
 }
 function flushEv(){if(!fl||!fl.newEvents)return;fl.newEvents.forEach(s=>{const cls=/lost|fail|crash|below/i.test(s)?'bad':/Apogee|Liftoff/.test(s)?'ok':'';logEv(s,cls,fl.t);announce(s);if(/separation|jettison|cutoff|Max-Q/i.test(s))banner(s);});fl.newEvents.length=0;}
 function endFlight(){
- if(mode==='ended')return;mode='ended';samples.push({t:fl.t,alt:fl.y/1000,v:fl.v});stopRumble();$('#speedRow').hidden=true;
+ if(mode==='ended')return;mode='ended';samples.push({t:fl.t,alt:fl.y/1000,v:fl.v,x:fl.x/1000});stopRumble();$('#speedRow').hidden=true;
  /* Physics completion is recorded separately from the visual one: a hidden tab can finish the
     flight long before a frame is drawn. */
  flightLog.physicsAt=performance.now();flightLog.outcome=fl.outcome;rlAdd(fl.outcome);
@@ -487,7 +493,7 @@ function showDeb(){
  else if(o==='BREAKUP'){head='Structure failed under load.';cls='bad';sub='Lost in flight';}
  else{head='Ran out of delta-v at '+(fl.maxY/1000).toFixed(0)+' km.';cls='bad';sub='Suborbital';}
  const gates=Object.keys(G).map(k=>'<div class="gc'+(G[k].pass?'':' fail')+'"><div class="t"><span>'+GN[k]+'</span><em>'+(G[k].pass?'✓ Pass':'✕ Fail')+'</em></div><div class="v">'+({twr:G[k].value.toFixed(2),budget:money(G[k].value),mass:Math.round(G[k].value)+' kg',power:(G[k].value>=0?'+':'')+G[k].value.toFixed(1)+' kW',struct:G[k].value.toFixed(2)+' g'})[k]+'</div><p>'+gateText(k,G[k],d,build)+'</p></div>').join('');
- const asc=G.twr.pass?'<div class="gc'+(fl.maxY>=100000?'':' fail')+'"><div class="t"><span>Ascent</span><em>'+(fl.maxY>=100000?'✓ Reached 100 km':'✕ Short')+'</em></div><div class="v">'+(fl.maxY/1000).toFixed(1)+' km apogee</div><p>'+(fl.maxY>=100000?'Enough delta-v to reach orbital altitude.':'The propellant ran out too early. Cut mass or add thrust and fuel.')+'</p></div>':'';
+ const asc=G.twr.pass?'<div class="gc'+(fl.maxY>=100000?'':' fail')+'"><div class="t"><span>Ascent</span><em>'+(fl.maxY>=100000?'✓ Reached 100 km':'✕ Short')+'</em></div><div class="v">'+(fl.maxY/1000).toFixed(1)+' km apogee'+(fl.twoD?' · '+(fl.x/1000).toFixed(1)+' km downrange':'')+'</div><p>'+(fl.maxY>=100000?'Enough delta-v to reach orbital altitude.':'The propellant ran out too early. Cut mass or add thrust and fuel.')+'</p></div>':'';
  const cmp=lastRun?['cost','days','eff'].map(k=>{const dv=({cost:d.cost-lastRun.cost,days:d.days-lastRun.days,eff:eff-lastRun.eff})[k];const good=k==='eff'?dv>0:dv<0;const name={cost:'Cost',days:'Build time',eff:'Efficiency'}[k];const txt=k==='cost'?(dv>=0?'+':'−')+money(Math.abs(dv)):k==='days'?(dv>=0?'+':'−')+Math.abs(dv).toFixed(1)+' d':(dv>=0?'+':'')+dv;return '<span class="d '+(dv===0?'':good?'up':'dn')+'">'+name+' '+txt+'</span>';}).join(''):'<span class="d">First attempt</span>';
  let fixes='';
  if(!allOk){const adv=advise(build);fixes=adv.length?adv.map((a,i)=>'<div class="fix"><div><b>'+a.label+'</b><p>'+(a.fixed.length?'Fixes '+a.fixed.map(x=>(FAIL_TXT(x)||x).toLowerCase()).join(', ')+'. ':'')+(a.left.length?'Still failing: '+a.left.map(x=>(FAIL_TXT(x)||x).toLowerCase()).join(', ')+'. ':'Clears every check. ')+'New thrust-to-weight '+a.d.twr.toFixed(2)+', cost '+money(a.d.cost)+'.</p></div><button class="btn pri" data-apply="'+i+'">Apply</button></div>').join(''):'<p class="fine">No single change fixes this. Try an example design or reset.</p>';}

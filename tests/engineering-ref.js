@@ -22,6 +22,21 @@ chk('net power refuses negative generation',S.netPower(-1,1)===null);
  chk('side + heavy boosters never exceed 2 in total',S.count(both,'booster-side')+S.count(both,'booster-heavy')===2);
  chk('missing counts object does not crash',S.count({},'camera')===0&&S.count(null,'camera')===0);
  chk('normal builds are unchanged by sanitising',S.evalBuild(Object.assign(base(),{counts:S.EXAMPLES.B.counts})).mass===2900);}
+// Pitch programs and 2-D flight
+{const mkb=(k,p)=>Object.assign({world:'earth',budget:1e6,pitch:p},S.EXAMPLES[k]);
+ const fly=(k,p)=>S.runHeadless(mkb(k,p));
+ chk('pitchAt: table ends and interpolation',S.pitchAt([[0,0],[1000,0],[11000,10]],500)===0&&Math.abs(S.pitchAt([[0,0],[1000,0],[11000,10]],6000)-5)<1e-9&&S.pitchAt([[0,0],[1000,0],[11000,10]],1e9)===10);
+ chk('pitchAt: bad altitude falls back to the first angle',S.pitchAt(S.PITCH_PROGRAMS.gentle.table,NaN)===0&&S.pitchAt(S.PITCH_PROGRAMS.gentle.table,-50)===0&&S.pitchAt(null,5000)===0);
+ chk('unknown pitch program name falls back to vertical',S.pitchKey({pitch:'<script>'})==='vertical'&&S.pitchKey({})==='vertical'&&S.pitchKey(null)==='vertical');
+ chk('vertical flight has zero downrange and a 90 degree path',fly('B','vertical').x===0&&fly('B','vertical').gamma===90);
+ for(const p of ['gentle','standard']){const r=fly('B',p);
+  chk(p+': builds downrange and horizontal speed',r.x>1000&&r.vx>100);
+  chk(p+': all state stays finite and propellant non-negative',[r.x,r.vx,r.v,r.y,r.maxY,r.gamma].every(Number.isFinite)&&r.core.prop>=0);
+  chk(p+': flight-path angle is within -180..180 degrees',r.gamma>=-180&&r.gamma<=180);
+  const r2=fly('B',p);chk(p+': repeats exactly',r.x===r2.x&&r.maxY===r2.maxY&&r.t===r2.t);}
+ {const f=S.newFlight(mkb('B','standard'));let prev=0,mono=true,n=0;while(f.phase==='burn'&&n++<80000){S.stepFlight(f);if(f.x<prev-1e-9)mono=false;prev=f.x;}chk('downrange never decreases on an ascent',mono);}
+ chk('pad crash stays a pad crash under any pitch program',fly('A','standard').outcome==='PAD_CRASH'&&fly('A','gentle').outcome==='PAD_CRASH');
+ }
 // Mission report must never turn a failed or unflown mission into a success.
 {const mkb=k=>Object.assign({world:'earth',budget:1e6},S.EXAMPLES[k]);
  const rep=k=>{const b=mkb(k);return S.missionReport(b,S.runHeadless(b),{name:k});};

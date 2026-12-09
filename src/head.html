@@ -507,10 +507,12 @@ button:disabled{filter:saturate(.65)}
    <div class="list" id="catalog" role="tabpanel"></div>
   </section>
   <section class="sec" aria-labelledby="hx"><h2 id="hx">Examples &amp; history</h2>
+   <div class="row" style="align-items:center"><label for="pitchSel" class="fine" style="margin:0">Ascent profile</label><select id="pitchSel" aria-describedby="pitchNote"></select></div>
+   <p class="fine" id="pitchNote"></p>
    <div class="row" id="examples"></div>
    <div class="row"><button class="btn" id="undo">Undo</button><button class="btn" id="redo">Redo</button><button class="btn" id="reset">Reset</button></div>
   </section>
-  <p class="fine">Ascent physics is simplified for learning: a vertical climb with real thrust, mass flow, gravity and drag. Altitude 100 km counts as orbit. Not affiliated with NASA. Team Nitro Gravity, Chennai, India.</p>
+  <p class="fine">Ascent physics is simplified for learning: a climb with real thrust, mass flow, gravity and drag, vertical by default or following a pitch program. Altitude 100 km counts as orbit; a pitched flight is not yet checked for orbital speed. Not affiliated with NASA. Team Nitro Gravity, Chennai, India.</p>
  </div>
   <div class="sb-f"><span class="sb-av" aria-hidden="true">NG</span><div class="sb-who"><b>Team Nitro Gravity</b><small>Chennai, India</small></div><button class="valbtn" id="valBtn" data-val="open" aria-haspopup="dialog">Validation</button><button class="mute" aria-pressed="false">Sound on</button></div>
  </aside>
