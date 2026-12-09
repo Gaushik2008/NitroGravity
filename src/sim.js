@@ -485,6 +485,50 @@ function deltaVBudget(f){
  const other=B.ideal-B.gravity-B.drag-B.backPressure-B.steering-speed;
  return {idealMs:B.ideal,gravityLossMs:B.gravity,dragLossMs:B.drag,backPressureLossMs:B.backPressure,steeringLossMs:B.steering,otherMs:other,speedAtCutoffMs:speed};
 }
+
+/* Interplanetary and translunar transfer planning. Patched-conic Hohmann estimates, textbook method:
+   - Moon: burn at a circular parking orbit to reach the Moon's distance (trans-lunar injection), then a
+     capture burn into a low circular lunar orbit using the arrival speed relative to the Moon.
+   - Mars: leave Earth on a Sun-centred Hohmann ellipse (trans-Mars injection from the parking orbit, from the
+     hyperbolic excess speed), then capture into a low circular Mars orbit.
+   Circular, coplanar planet orbits, no plane change, no gravity losses, no mid-course corrections. Ground to
+   the parking orbit uses the existing 9.4 km/s figure (it already includes gravity and drag losses). */
+const MU={earth:3.986004418e14,sun:1.32712440018e20,moon:4.9028e12,mars:4.282837e13};
+const AU=1.495978707e11,MOON_DIST=3.844e8,MARS_A=1.523679*AU,MOON_R=1737400,MARS_R=3389500;
+function hohmannLeg(mu,r1,r2){
+ const a=(r1+r2)/2,v1=Math.sqrt(mu/r1),v2=Math.sqrt(mu/r2);
+ return {dv1:Math.sqrt(mu*(2/r1-1/a))-v1,dv2:v2-Math.sqrt(mu*(2/r2-1/a)),time:Math.PI*Math.sqrt(a*a*a/mu),vTransfer1:Math.sqrt(mu*(2/r1-1/a)),vTransfer2:Math.sqrt(mu*(2/r2-1/a))};
+}
+function captureDv(muBody,rBody,altM,vInf){ const r=rBody+altM; return Math.sqrt(vInf*vInf+2*muBody/r)-Math.sqrt(muBody/r); }
+function transferPlan(dest,opt){
+ opt=opt||{}; const parkKm=opt.parkingKm==null?300:opt.parkingKm,capKm=opt.captureKm==null?(dest==='moon'?100:300):opt.captureKm;
+ const rp=WORLDS.earth.R+parkKm*1000,vc=Math.sqrt(MU.earth/rp),ground=DESTS.leo.dv*1000;
+ const legs=[{name:'Ground to low Earth orbit',dvMs:ground,note:'Includes gravity and drag losses (existing 9.4 km/s figure).'}];
+ let days,window=null;
+ if(dest==='moon'){
+  const h=hohmannLeg(MU.earth,rp,MOON_DIST),tli=h.vTransfer1-vc;
+  const vMoon=Math.sqrt(MU.earth/MOON_DIST),vInf=vMoon-h.vTransfer2;
+  legs.push({name:'Trans-lunar injection',dvMs:tli,note:'Burn at '+parkKm+' km to reach the Moon\u2019s distance.'});
+  legs.push({name:'Lunar orbit insertion',dvMs:captureDv(MU.moon,MOON_R,capKm*1000,vInf),note:'Capture into a '+capKm+' km circular lunar orbit.'});
+  days=h.time/86400;
+ } else if(dest==='mars'){
+  const h=hohmannLeg(MU.sun,AU,MARS_A),vInfDep=h.vTransfer1-Math.sqrt(MU.sun/AU),vInfArr=Math.sqrt(MU.sun/MARS_A)-h.vTransfer2;
+  legs.push({name:'Trans-Mars injection',dvMs:Math.sqrt(vInfDep*vInfDep+2*MU.earth/rp)-vc,note:'Escape Earth from '+parkKm+' km with '+(vInfDep/1000).toFixed(2)+' km/s excess speed.'});
+  legs.push({name:'Mars orbit insertion',dvMs:captureDv(MU.mars,MARS_R,capKm*1000,vInfArr),note:'Capture into a '+capKm+' km circular Mars orbit from '+(vInfArr/1000).toFixed(2)+' km/s excess speed.'});
+  days=h.time/86400; const T1=365.25636,T2=2*Math.PI*Math.sqrt(MARS_A*MARS_A*MARS_A/MU.sun)/86400; window=1/Math.abs(1/T1-1/T2);
+ } else return null;
+ const totalMs=legs.reduce((s,l)=>s+l.dvMs,0);
+ return {dest,parkingKm:parkKm,captureKm:capKm,legs,transferDays:days,windowDays:window,totalMs,beyondLeoMs:totalMs-ground};
+}
+/* Can this vehicle do it? Compares the whole ladder with the vehicle's own ideal delta-v, and gives the
+   least propellant (Tsiolkovsky, ignoring tank mass) an extra upper stage would need to push the payload
+   through the legs beyond low Earth orbit at the given vacuum Isp. */
+function transferCheck(b,dest,opt){
+ const p=transferPlan(dest,opt); if(!p) return null; opt=opt||{};
+ const d=evalBuild(b),ideal=idealDeltaV(b),isp=opt.isp||360,payload=d.payload;
+ const prop=payload*(Math.exp(p.beyondLeoMs/(isp*G0))-1);
+ return Object.assign({},p,{vehicleIdealMs:ideal,shortfallMs:Math.max(0,p.totalMs-ideal),coversIt:ideal>=p.totalMs,payloadKg:payload,isp,upperStagePropKg:prop,upperStageFitsPad:payload+prop+d.mass<=COMPETITION.mass});
+}
 function runHeadless(b){ const f=newFlight(b); let n=0; while(f.phase==='burn'&&n++<80000) stepFlight(f); if(f.phase==='shake'){ f.outcome='PAD_CRASH'; } return f; }
 
 /* Monte Carlo dispersion analysis. Re-flies the same deterministic model many times with each uncertain
@@ -662,4 +706,4 @@ const EXAMPLES={
  B:{name:'B · Clean orbit',counts:{camera:1,'solar-wing':1,'booster-side':1},mat:'al-standard',crew:4},
  C:{name:'C · Heavy hauler',counts:{'booster-heavy':2,radar:1,spectrometer:1,'solar-wing':1,rtg:1},mat:'al-lithium',crew:4}
 };
-if(typeof module!=='undefined') module.exports={suitAll,LIM,G0,TARGET_ALT,DT,recommend,DESTS,PURPS,FUELS,PROPS,suitability,blend,setCustom,USES,WORLD_TIP,CONST,DEF_COMP,DEFAULT_BUDGET,WORLDS,improve,neighbors,evalBuild,runHeadless,missionTimeline,deltaVBudget,orbitFromState,stageBudget,pressureFraction,engineScale,SL_FRAC,dragFactor,MACH_DRAG,Q_LIMIT_PA,atmosphere,windShape,monteCarlo,MC_SIGMA,optimizeDesign,advise,EXAMPLES,MATS,userMaterial,validateUserMaterial,PARTS,efficiency,failures,newFlight,stepFlight,idealDeltaV,vehicleReport,gateReport,COMPETITION,DRAG_CDA,twrOf,deltaVIdeal,massFlow,gravityAt,netPower,validationReport,MODEL_ASSUMPTIONS,missionReport,reportHTML,count,PITCH_PROGRAMS,pitchAt,pitchKey};
+if(typeof module!=='undefined') module.exports={suitAll,LIM,G0,TARGET_ALT,DT,recommend,DESTS,PURPS,FUELS,PROPS,suitability,blend,setCustom,USES,WORLD_TIP,CONST,DEF_COMP,DEFAULT_BUDGET,WORLDS,improve,neighbors,evalBuild,runHeadless,transferPlan,transferCheck,missionTimeline,deltaVBudget,orbitFromState,stageBudget,pressureFraction,engineScale,SL_FRAC,dragFactor,MACH_DRAG,Q_LIMIT_PA,atmosphere,windShape,monteCarlo,MC_SIGMA,optimizeDesign,advise,EXAMPLES,MATS,userMaterial,validateUserMaterial,PARTS,efficiency,failures,newFlight,stepFlight,idealDeltaV,vehicleReport,gateReport,COMPETITION,DRAG_CDA,twrOf,deltaVIdeal,massFlow,gravityAt,netPower,validationReport,MODEL_ASSUMPTIONS,missionReport,reportHTML,count,PITCH_PROGRAMS,pitchAt,pitchKey};

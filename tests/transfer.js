@@ -1,0 +1,23 @@
+// Moon and Mars transfer planning tests against textbook patched-conic values
+const S=require('../src/sim.js');let ok=true;const t=(n,c,x)=>{console.log((c?'ok   ':'FAIL ')+n+(x?'  ('+x+')':''));if(!c)ok=false;};
+const leg=(p,k)=>p.legs.find(l=>l.name.includes(k)).dvMs;
+const m=S.transferPlan('moon'),r=S.transferPlan('mars');
+t('trans-lunar injection from 300 km is about 3.1 km/s',leg(m,'Trans-lunar')>3050&&leg(m,'Trans-lunar')<3170,Math.round(leg(m,'Trans-lunar'))+' m/s');
+t('lunar orbit insertion to 100 km is about 0.8 km/s',leg(m,'Lunar orbit')>750&&leg(m,'Lunar orbit')<900,Math.round(leg(m,'Lunar orbit'))+' m/s');
+t('Moon transfer takes about 5 days',m.transferDays>4.8&&m.transferDays<5.2,m.transferDays.toFixed(2)+' d');
+t('trans-Mars injection from 300 km is about 3.6 km/s',leg(r,'Trans-Mars')>3500&&leg(r,'Trans-Mars')<3700,Math.round(leg(r,'Trans-Mars'))+' m/s');
+t('Mars orbit insertion to 300 km is about 2.1 km/s',leg(r,'Mars orbit')>1950&&leg(r,'Mars orbit')<2250,Math.round(leg(r,'Mars orbit'))+' m/s');
+t('Mars Hohmann transfer takes about 259 days',r.transferDays>254&&r.transferDays<264,r.transferDays.toFixed(1)+' d');
+t('Mars launch window repeats about every 780 days',r.windowDays>770&&r.windowDays<790,r.windowDays.toFixed(0)+' d');
+t('Moon has no launch-window period, unknown destinations return null',m.windowDays===null&&S.transferPlan('venus')===null);
+t('totals are the sum of the legs and beyondLeo excludes the ground leg',Math.abs(m.totalMs-m.legs.reduce((a,l)=>a+l.dvMs,0))<1e-9&&Math.abs(m.beyondLeoMs-(m.totalMs-9400))<1e-9);
+t('trans-lunar injection agrees with the destination table within 5%',Math.abs((9400+leg(m,'Trans-lunar'))/1000-S.DESTS.moon.dv)/S.DESTS.moon.dv<.05);
+t('trans-Mars total agrees with the destination table within 5%',Math.abs((9400+leg(r,'Trans-Mars'))/1000-S.DESTS.mars.dv)/S.DESTS.mars.dv<.05);
+t('the parking orbit altitude changes the Mars departure burn',leg(S.transferPlan('mars',{parkingKm:1000}),'Trans-Mars')!==leg(r,'Trans-Mars'));
+t('capture into a higher orbit changes the burn (circular speed falls)',leg(S.transferPlan('moon',{captureKm:1000}),'Lunar orbit')!==leg(m,'Lunar orbit'));
+const B=S.EXAMPLES.B.build||S.EXAMPLES.B,c=S.transferCheck(B,'moon');
+t('Example B cannot reach the Moon on its own and reports the shortfall',!c.coversIt&&c.shortfallMs>5000,Math.round(c.shortfallMs)+' m/s short');
+const g=Math.round(c.payloadKg*(Math.exp(c.beyondLeoMs/(360*S.G0))-1));
+t('upper-stage propellant follows the rocket equation',Math.abs(c.upperStagePropKg-g)<1.5,Math.round(c.upperStagePropKg)+' kg');
+t('Mars needs more propellant than the Moon for the same payload',S.transferCheck(B,'mars').upperStagePropKg>c.upperStagePropKg);
+process.exit(ok?0:1);
