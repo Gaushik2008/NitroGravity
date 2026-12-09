@@ -41,6 +41,19 @@ function dragFactor(M){
 /* Structural dynamic-pressure limit: 35 kPa for a structure rated at the 3 g competition baseline, scaling
    with the material's strength factor. Real launch vehicles see max-Q of roughly 20 to 40 kPa. */
 const Q_LIMIT_PA=35000;
+
+/* Engine back-pressure. Listed thrust and Isp are the vacuum values. In air the exhaust is throttled by
+   ambient pressure, so thrust at pressure fraction pf (ambient pressure over 101325 Pa) is
+   vacuum * (1 - (1 - SL) * pf) at the same mass flow, which is the same loss in effective Isp. The sea-level
+   fractions below are assumed typical values (liquid core 0.90, solid boosters 0.93), not engine data.
+   The T/W gate still uses the rated vacuum thrust, as it always has. */
+const SL_FRAC={core:.9,booster:.93};
+function pressureFraction(W,y,rhoScale){
+ if(W.layered) return atmosphere(y).p/101325;
+ if(!(W.rho>0)) return 0;
+ return Math.min(1,W.rho*Math.exp(-y/W.H)*(rhoScale||1)/1.225);
+}
+function engineScale(kind,pf){ return 1-(1-SL_FRAC[kind])*Math.max(0,Math.min(1,pf)); }
 /* Competition rules, taken verbatim from README.md and docs/BUILD_PROMPT.md section 2:
    TWR >= 1.2, cost <= $1,000,000, launch mass <= 5,000 kg, net power > 0, and a 3 g liftoff
    load that plain aluminium survives. This object is the one authoritative source; the mission
@@ -258,7 +271,7 @@ const MODEL_ASSUMPTIONS=[
  'Ascent is vertical by default (1-D). Choosing a pitch program makes it 2-D (altitude and downrange in one vertical plane, flat-plane thrust tilt from a table indexed by altitude, centrifugal relief of gravity). Neither mode models orbital insertion yet, so reaching 100 km is not an orbit.',
  'Pitch programs are simple altitude tables, not guided or optimised trajectories. A pitched flight spends delta-v on horizontal speed, so it can end with a lower apogee than the same vehicle flown straight up.',
  'Thrust is constant per engine (no sea-level to vacuum Isp change). Isp is a fixed number per part.',
- 'Drag uses a Cd*A of 1.0 m^2 at Mach 2 times an assumed Mach-dependent multiplier on Earth (transonic peak near Mach 1.2), the US Standard Atmosphere 1976 on Earth (an exponential tail above 86 km) and a simple exponential atmosphere on Mars. Wind is zero in a nominal flight and enters only the dispersion analysis, through relative airspeed. Vehicle shape is not modelled.',
+ 'Drag uses a Cd*A of 1.0 m^2 at Mach 2 times an assumed Mach-dependent multiplier on Earth (transonic peak near Mach 1.2), the US Standard Atmosphere 1976 on Earth (an exponential tail above 86 km) and a simple exponential atmosphere on Mars. Listed thrust and Isp are vacuum values; ambient pressure throttles them (sea-level fraction 0.90 core, 0.93 boosters). Wind is zero in a nominal flight and enters only the dispersion analysis, through relative airspeed. Vehicle shape is not modelled.',
  'Gravity falls off as 1/r^2 with altitude. Earth rotation and oblateness are ignored.',
  'Fixed time step of 0.05 s with semi-implicit (symplectic) Euler integration: first-order accurate, so results carry a small discretisation error.',
  'On stage separation the core engine section keeps 45% of its dry mass. That fraction is a modelling choice, not a measurement.',
@@ -321,7 +334,7 @@ const OUTCOME_TEXT={ORBIT:'Reached the 100 km target altitude in the simplified 
 function missionReport(b,f,ctx){
  ctx=ctx||{};const vr=vehicleReport(b),gr=gateReport(b),done=!!(f&&f.outcome);
  const gates=gr.rows.map(r=>({id:r.id,name:r.name,unit:r.unit,value:r.value,limit:r.limit,margin:r.margin,pass:r.pass,explain:r.explain,fix:r.fix||''}));
- const flown=done?{outcome:f.outcome,outcomeText:OUTCOME_TEXT[f.outcome]||'',reachedTarget:f.maxY>=TARGET_ALT,apogeeKm:f.maxY/1000,maxQkPa:f.maxQ/1000,maxQAltKm:f.maxQAlt/1000,maxQMach:f.maxQMach,maxMach:f.maxMach,qLimitKPa:f.qLim/1000,
+ const flown=done?{outcome:f.outcome,outcomeText:OUTCOME_TEXT[f.outcome]||'',reachedTarget:f.maxY>=TARGET_ALT,apogeeKm:f.maxY/1000,maxQkPa:f.maxQ/1000,stages:stageBudget(b).stages.map(r=>({name:r.name,burnS:r.burn,deltaVms:r.dv,massInKg:r.m0,massOutKg:r.m1,vacThrustN:r.thrust,twrAtIgnition:r.twr0})),maxQAltKm:f.maxQAlt/1000,maxQMach:f.maxQMach,maxMach:f.maxMach,qLimitKPa:f.qLim/1000,
    flightTimeS:f.t,ascent:{program:PITCH_PROGRAMS[f.pitchKey||'vertical'].name,twoD:!!f.twoD,downrangeKm:(f.x||0)/1000,horizontalSpeedMs:f.vx||0,verticalSpeedMs:f.v||0,flightPathDeg:f.twoD?f.gamma:90},events:(f.events||[]).map(e=>({t:e.t,text:e.s}))}:null;
  const smp=Array.isArray(ctx.samples)?ctx.samples:[];const step=Math.max(1,Math.ceil(smp.length/60));
  const verdict=!done?'NOT FLOWN':(f.outcome==='ORBIT'&&gr.allPass)?'TARGET ALTITUDE REACHED, ALL GATES PASSED':'FAILED';
@@ -386,8 +399,9 @@ function stepFlight(f){
  if(f.phase==='done'||f.phase==='crash'||f.phase==='breakup') return;
  if(f.phase==='shake'){ f.t+=dt; if(f.t>2.8){ f.phase='crash'; f.outcome='PAD_CRASH'; ev(f,'Thrust below weight margin. Vehicle lost on the pad.'); } return; }
  let F=0;
- if(f.core.prop>0){ const dm=Math.min(f.core.prop,f.core.thrust/(f.core.isp*G0)*dt); F+=f.core.thrust*dm/(f.core.thrust/(f.core.isp*G0)*dt); f.core.prop-=dm; }
- for(const b of f.boosters){ if(b.attached&&b.prop>0){ const full=b.thrust/(b.isp*G0)*dt; const dm=Math.min(b.prop,full); F+=b.thrust*dm/full; b.prop-=dm; if(b.prop<=0){ b.attached=false; f.jett.push(b); ev(f,'Booster separation at '+(f.y/1000).toFixed(1)+' km'); } } }
+ f.pf=pressureFraction(f.W,f.y,f.mc?f.mc.rho:1); const sfC=engineScale('core',f.pf),sfB=engineScale('booster',f.pf);
+ if(f.core.prop>0){ const dm=Math.min(f.core.prop,f.core.thrust/(f.core.isp*G0)*dt); F+=f.core.thrust*sfC*dm/(f.core.thrust/(f.core.isp*G0)*dt); f.core.prop-=dm; }
+ for(const b of f.boosters){ if(b.attached&&b.prop>0){ const full=b.thrust/(b.isp*G0)*dt; const dm=Math.min(b.prop,full); F+=b.thrust*sfB*dm/full; b.prop-=dm; if(b.prop<=0){ b.attached=false; f.jett.push(b); ev(f,'Booster separation at '+(f.y/1000).toFixed(1)+' km'); } } }
  f.thrusting=F>0;
  const m=fmass(f);
  const W=f.W;const rho=(W.layered?atmosphere(f.y).rho:W.rho*Math.exp(-f.y/W.H))*(f.mc?f.mc.rho:1);
@@ -491,6 +505,28 @@ function optimizeDesign(b,opt){
    engine actually burns them, so this is not a naive single-log estimate. It is the ideal
    velocity gain, NOT a flown velocity: the sim's real apogee still includes gravity and
    drag losses and is reported separately. */
+
+/* Per-stage delta-v budget. Flies the vehicle in vacuum with no gravity (so thrust and Isp are the listed
+   vacuum values) and cuts a new row every time the set of burning engines changes. */
+function stageBudget(b){
+ const f=newFlight(b); f.W={n:'Budget vacuum',g:0,R:1e12,rho:0,H:1000}; const rows=[]; let cur=null,n=0;
+ const act=()=>{const bs=f.boosters.filter(x=>x.attached&&x.prop>0).length;return {c:f.core.prop>0,b:bs};};
+ while(n++<400000){
+  const a=act(); if(!a.c&&!a.b) break;
+  const key=(a.c?'C':'')+a.b;
+  let F=0,mdot=0; if(a.c){F+=f.core.thrust;mdot+=f.core.thrust/(f.core.isp*G0);}
+  for(const bo of f.boosters) if(bo.attached&&bo.prop>0){F+=bo.thrust;mdot+=bo.thrust/(bo.isp*G0);}
+  if(!cur||cur.key!==key){ if(cur) rows.push(cur); cur={key,name:(a.b?a.b+' booster'+(a.b>1?'s':'')+(a.c?' + core':''):'Core stage'),m0:fmass(f),thrust:F,ispEff:F/(mdot*G0),burn:0,dv:0}; }
+  const m=fmass(f); cur.dv+=F/m*DT; cur.burn+=DT; cur.m1=m;
+  if(f.core.prop>0) f.core.prop=Math.max(0,f.core.prop-f.core.thrust/(f.core.isp*G0)*DT);
+  for(const bo of f.boosters) if(bo.attached&&bo.prop>0){ bo.prop=Math.max(0,bo.prop-bo.thrust/(bo.isp*G0)*DT); if(bo.prop<=0) bo.attached=false; }
+  cur.m1=fmass(f);
+ }
+ if(cur) rows.push(cur);
+ const W0=WORLDS[b.world||'earth'];
+ rows.forEach(r=>{r.twr0=r.thrust/(r.m0*W0.g);r.dv=Math.round(r.dv*10)/10;});
+ return {stages:rows,totalDv:rows.reduce((s,r)=>s+r.dv,0)};
+}
 function idealDeltaV(b){
  const f=newFlight(b); let dv=0,n=0;
  while(n++<400000){
@@ -586,6 +622,6 @@ function improve(b){
 const EXAMPLES={
  A:{name:'A · Underpowered',counts:{radar:1,spectrometer:1,'solar-wing':1},mat:'al-standard',crew:4},
  B:{name:'B · Clean orbit',counts:{camera:1,'solar-wing':1,'booster-side':1},mat:'al-standard',crew:4},
- C:{name:'C · Heavy hauler',counts:{'booster-heavy':2,radar:1,spectrometer:1,'solar-wing':1,rtg:1},mat:'al-standard',crew:4}
+ C:{name:'C · Heavy hauler',counts:{'booster-heavy':2,radar:1,spectrometer:1,'solar-wing':1,rtg:1},mat:'al-lithium',crew:4}
 };
-if(typeof module!=='undefined') module.exports={suitAll,LIM,G0,TARGET_ALT,DT,recommend,DESTS,PURPS,FUELS,PROPS,suitability,blend,setCustom,USES,WORLD_TIP,CONST,DEF_COMP,DEFAULT_BUDGET,WORLDS,improve,neighbors,evalBuild,runHeadless,dragFactor,MACH_DRAG,Q_LIMIT_PA,atmosphere,windShape,monteCarlo,MC_SIGMA,optimizeDesign,advise,EXAMPLES,MATS,userMaterial,validateUserMaterial,PARTS,efficiency,failures,newFlight,stepFlight,idealDeltaV,vehicleReport,gateReport,COMPETITION,DRAG_CDA,twrOf,deltaVIdeal,massFlow,gravityAt,netPower,validationReport,MODEL_ASSUMPTIONS,missionReport,reportHTML,count,PITCH_PROGRAMS,pitchAt,pitchKey};
+if(typeof module!=='undefined') module.exports={suitAll,LIM,G0,TARGET_ALT,DT,recommend,DESTS,PURPS,FUELS,PROPS,suitability,blend,setCustom,USES,WORLD_TIP,CONST,DEF_COMP,DEFAULT_BUDGET,WORLDS,improve,neighbors,evalBuild,runHeadless,stageBudget,pressureFraction,engineScale,SL_FRAC,dragFactor,MACH_DRAG,Q_LIMIT_PA,atmosphere,windShape,monteCarlo,MC_SIGMA,optimizeDesign,advise,EXAMPLES,MATS,userMaterial,validateUserMaterial,PARTS,efficiency,failures,newFlight,stepFlight,idealDeltaV,vehicleReport,gateReport,COMPETITION,DRAG_CDA,twrOf,deltaVIdeal,massFlow,gravityAt,netPower,validationReport,MODEL_ASSUMPTIONS,missionReport,reportHTML,count,PITCH_PROGRAMS,pitchAt,pitchKey};

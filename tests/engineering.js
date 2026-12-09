@@ -179,7 +179,7 @@ ok('ideal dv <= best-Isp rocket-equation bound', dvB <= bestCase + 1, 'dv ' + dv
   const m0 = s.evalBuild(s.EXAMPLES.B).mass;
   const mdot = 30000 / (360 * G0) + 15000 / (270 * G0);
   s.stepFlight(f);
-  near('first-step acceleration = thrust/mass - g', f.a, 45000 / (m0 - mdot * DT) - 9.80665 * Math.pow(6371000 / (6371000 + f.y), 2), 1e-6, ' m/s^2');
+  near('first-step acceleration = thrust/mass - g', f.a, (30000 * s.engineScale('core', f.pf) + 15000 * s.engineScale('booster', f.pf)) / (m0 - mdot * DT) - 9.80665 * Math.pow(6371000 / (6371000 + f.y), 2), 1e-6, ' m/s^2');
   // Second step: dynamic pressure must match 0.5*rho*v^2 with the layered standard atmosphere.
   s.stepFlight(f);
   const rho = s.atmosphere(f.y).rho;

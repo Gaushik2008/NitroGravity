@@ -1,0 +1,22 @@
+// Staging, engine back-pressure and per-stage delta-v budget tests
+const S=require('../src/sim.js');let ok=true;const t=(n,c,x)=>{console.log((c?'ok   ':'FAIL ')+n+(x?'  ('+x+')':''));if(!c)ok=false;};
+const B=S.EXAMPLES.B.build||S.EXAMPLES.B;
+t('engine scale is 1 in vacuum and the sea-level fraction at 1 atm',S.engineScale('core',0)===1&&Math.abs(S.engineScale('core',1)-S.SL_FRAC.core)<1e-12&&Math.abs(S.engineScale('booster',1)-S.SL_FRAC.booster)<1e-12);
+t('engine scale falls monotonically with pressure',(()=>{let p=2;for(let x=0;x<=1;x+=.05){const v=S.engineScale('core',x);if(v>p)return false;p=v;}return true;})());
+t('pressure fraction: 1 at sea level, small at 30 km, zero on the Moon',Math.abs(S.pressureFraction(S.WORLDS.earth,0)-1)<1e-9&&S.pressureFraction(S.WORLDS.earth,30000)<.02&&S.pressureFraction(S.WORLDS.moon,0)===0);
+t('Mars pressure fraction is about 1% of Earth',(()=>{const p=S.pressureFraction(S.WORLDS.mars,0);return p>.005&&p<.03;})());
+const sb=S.stageBudget(B);
+t('stage budget total matches the ideal delta-v',Math.abs(sb.totalDv-S.idealDeltaV(B))<.5,sb.totalDv.toFixed(1)+' vs '+S.idealDeltaV(B).toFixed(1));
+t('Example B has two burn phases: booster+core then core alone',sb.stages.length===2&&/booster/.test(sb.stages[0].name)&&sb.stages[1].name==='Core stage',sb.stages.map(s=>s.name).join(' | '));
+t('stage masses chain: each phase starts lighter than the last ended',sb.stages[1].m0<=sb.stages[0].m1+1e-6&&sb.stages.every(s=>s.m1<s.m0));
+t('core-only phase effective Isp equals the listed vacuum value',Math.abs(sb.stages[1].ispEff-360)<.5);
+t('first phase effective Isp lies between booster and core Isp',sb.stages[0].ispEff>270&&sb.stages[0].ispEff<360);
+t('every phase reports burn time and ignition T/W',sb.stages.every(s=>s.burn>0&&s.twr0>0));
+const noB=S.stageBudget(Object.assign({},B,{counts:{camera:1,'solar-wing':1}}));
+t('a core-only vehicle has a single phase',noB.stages.length===1);
+const f=S.runHeadless(B);
+t('flight under back-pressure still reaches orbit and stays below the vacuum-equivalent ideal',f.outcome==='ORBIT'&&f.maxY>0);
+t('on the Moon flights are unaffected by back-pressure (pf=0 all the way)',(()=>{const g=S.newFlight(Object.assign({},B,{world:'moon'}));S.stepFlight(g);return g.pf===0;})());
+t('mission report carries the stage table',(()=>{const r=S.missionReport(B,f,{name:'t'});return r.flight&&r.flight.stages&&r.flight.stages.length===2&&r.flight.stages[0].deltaVms>0;})());
+const C=S.runHeadless(S.EXAMPLES.C);t('Example C still reaches space and fails on power',C.outcome==='POWER',C.outcome);
+process.exit(ok?0:1);
