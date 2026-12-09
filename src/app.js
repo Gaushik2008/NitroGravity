@@ -461,6 +461,15 @@ function exportReport(kind){
   if(kind==='json'){const u=URL.createObjectURL(new Blob([JSON.stringify(r,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=u;a.download='nitrogravity-report-'+(mission.name||'mission').replace(/[^a-z0-9]+/gi,'-').toLowerCase()+'.json';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),2000);}
   else{const u=URL.createObjectURL(new Blob([reportHTML(r)],{type:'text/html'}));const w=window.open(u,'_blank');if(!w)banner('Pop-up blocked: allow pop-ups to open the printable report');setTimeout(()=>URL.revokeObjectURL(u),60000);}
  }catch(err){banner('Could not build the report: '+err.message);console.error(err);}}
+
+function mcCard(){
+ const box=$('#mcOut');if(!box)return;const r=monteCarlo(build,{n:300});const mx=Math.max(1,...r.hist.bins);
+ const bars=r.hist.bins.map((c,i)=>{const lo=r.hist.lo+i*r.hist.width;const ok=lo+r.hist.width>=TARGET_ALT/1000;return '<i style="height:'+Math.max(2,Math.round(c/mx*56))+'px" class="'+(ok?'hi':'')+'" title="'+lo.toFixed(0)+' km: '+c+' flights"></i>';}).join('');
+ const pc=x=>Math.round(x*100)+'%';
+ box.innerHTML='<div class="mcg"><div><b>'+pc(r.pOrbit)+'</b><span>chance of reaching orbit</span></div><div><b>'+r.apogeeKm.p50.toFixed(0)+' km</b><span>median apogee</span></div><div><b>'+r.apogeeKm.p5.toFixed(0)+'–'+r.apogeeKm.p95.toFixed(0)+' km</b><span>90% of flights</span></div></div>'
+  +'<div class="mch" role="img" aria-label="Apogee histogram">'+bars+'</div><div class="mcs">Apogee, '+r.hist.lo.toFixed(0)+' to '+(r.hist.lo+r.hist.width*r.hist.bins.length).toFixed(0)+' km. Orange bars reach 100 km.</div>'
+  +'<div class="mcs">Most sensitive to: '+r.sens.slice(0,3).map(x=>({thrust:'thrust',isp:'Isp',drag:'drag',mass:'dry mass',rho:'air density'})[x.input]+' ('+(x.corr>0?'+':'−')+Math.abs(x.corr).toFixed(2)+')').join(', ')+'.</div>';
+}
 function showDeb(){
  const d=fl.d,o=fl.outcome,G=d.gates,eff=efficiency(d);const allOk=d.allPass&&o==='ORBIT';
  let head,cls,sub;
@@ -482,6 +491,7 @@ function showDeb(){
   +'<div class="deltas"><span class="d">Efficiency index '+eff+'</span><span class="d">'+money(d.cost)+'</span><span class="d">'+d.days.toFixed(1)+' days to build</span><span class="d">'+Math.round(d.mass)+' kg</span>'+cmp+'</div>'
   +'<div class="grid2">'+gates+asc+'</div>'
   +(samples.length>2?'<div class="charts">'+chart('Altitude','km','alt')+chart('Velocity','m/s','v')+'</div>':'')
+  +'<div class="mc"><h3>Dispersion analysis (Monte Carlo)</h3><p class="mcn">Re-flies this design 300 times with assumed small errors in thrust, Isp, drag, mass and air density. Spreads are assumptions, not measured data.</p><div id="mcOut"><button class="btn" data-deb="mc">Run 300 flights</button></div></div>'
   +'<div><h3 style="font:600 12px var(--display);letter-spacing:.16em;text-transform:uppercase;color:var(--muted);margin:0 0 8px">'+(allOk?'Make it cheaper, faster or more efficient':'What to change')+'</h3><div class="list">'+fixes+'</div></div>'
   +'<div class="row"><button class="btn pri" data-deb="rebuild">Rebuild this design</button><button class="btn" data-deb="replay">Launch again</button><button class=\"btn\" data-deb=\"rjson\">Download report (JSON)</button><button class=\"btn\" data-deb=\"rprint\">Open printable report</button></div></div>';
  el.hidden=false;el.scrollTop=0;const f=$('[data-deb=rebuild]',el);if(f)f.focus({preventScroll:true});announce(head);
@@ -561,6 +571,7 @@ document.addEventListener('click',e=>{
  if(t.dataset.apply!==undefined){const a=(window._adv||[])[+t.dataset.apply];if(a){backToBuild();setBuild(clone(a.b),null,a.label);}return;}
  if(t.dataset.deb==='rebuild'){backToBuild();return;}
  if(t.dataset.deb==='replay'){backToBuild();launch();return;}
+ if(t.dataset.deb==='mc'){mcCard();return;}
  if(t.dataset.deb==='rjson'){exportReport('json');return;}
  if(t.dataset.deb==='rprint'){exportReport('print');return;}
  if(t.id==='launch')return launch();

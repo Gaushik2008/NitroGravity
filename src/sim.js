@@ -301,16 +301,16 @@ function reportHTML(r){
  +'<h2>Research references</h2>'+(r.research.references.length?'<ul>'+r.research.references.map(x=>'<li>'+e(x.title)+' ('+e(x.organization)+') '+e(x.url)+'</li>').join('')+'</ul>':'')+'<p><small>'+e(r.research.note)+'</small></p>'
  +'<h2>Assumptions</h2>'+li(r.assumptions)+'<h2>Limitations</h2>'+li(r.limitations)+'</body></html>';
 }
-function newFlight(b){
- const d=evalBuild(b); const mmc=matFor(b,PBY['core-stage']);
+function newFlight(b,mc){
+ const k=x=>mc?mc[x]:1; const d=evalBuild(b); const mmc=matFor(b,PBY['core-stage']);
  let staticDry=0; const boosters=[];
  for(const p of PARTS){ const n=count(b,p.id); const mm=matFor(b,p);
   for(let i=0;i<n;i++){
-   if(p.booster) boosters.push({id:p.id,dry:p.dry*mm.m,prop:p.prop,thrust:p.thrust,isp:p.isp,attached:true});
-   else if(p.id!=='core-stage') staticDry+=p.dry*mm.m;
+   if(p.booster) boosters.push({id:p.id,dry:p.dry*mm.m*k('mass'),prop:p.prop,thrust:p.thrust*k('thrust'),isp:p.isp*k('isp'),attached:true});
+   else if(p.id!=='core-stage') staticDry+=p.dry*mm.m*k('mass');
   }}
  return {W:WORLDS[b.world||'earth'],d,t:0,y:0,v:0,maxY:0,maxQ:0,q:0,a:0,staticDry,
-  core:{dry:PBY['core-stage'].dry*mmc.m,prop:PBY['core-stage'].prop,thrust:PBY['core-stage'].thrust,isp:PBY['core-stage'].isp},boosters,
+  core:{dry:PBY['core-stage'].dry*mmc.m*k('mass'),prop:PBY['core-stage'].prop,thrust:PBY['core-stage'].thrust*k('thrust'),isp:PBY['core-stage'].isp*k('isp')},boosters,mc:mc||null,
   phase:d.gates.twr.pass?'burn':'shake',events:[],outcome:null,mq:false,liftoff:false,meco:false,thrusting:false,jett:[]};
 }
 function fmass(f){ let m=f.staticDry+f.core.dry+f.core.prop; for(const b of f.boosters) if(b.attached) m+=b.dry+b.prop; return m; }
@@ -324,8 +324,8 @@ function stepFlight(f){
  for(const b of f.boosters){ if(b.attached&&b.prop>0){ const full=b.thrust/(b.isp*G0)*dt; const dm=Math.min(b.prop,full); F+=b.thrust*dm/full; b.prop-=dm; if(b.prop<=0){ b.attached=false; f.jett.push(b); ev(f,'Booster separation at '+(f.y/1000).toFixed(1)+' km'); } } }
  f.thrusting=F>0;
  const m=fmass(f);
- const W=f.W;const rho=W.rho*Math.exp(-f.y/W.H);
- const drag=0.5*rho*f.v*Math.abs(f.v)*DRAG_CDA;
+ const W=f.W;const rho=W.rho*Math.exp(-f.y/W.H)*(f.mc?f.mc.rho:1);
+ const drag=0.5*rho*f.v*Math.abs(f.v)*DRAG_CDA*(f.mc?f.mc.drag:1);
  const g=W.g*Math.pow(W.R/(W.R+f.y),2);
  const a=(F-drag)/m-g;
  f.a=a; f.v+=a*dt; f.y+=f.v*dt; if(f.y<0){f.y=0; if(f.v<0) f.v=0;}
@@ -346,6 +346,30 @@ function stepFlight(f){
  if(f.t>3000){ f.phase='done'; f.outcome='SUBORBITAL'; }
 }
 function runHeadless(b){ const f=newFlight(b); let n=0; while(f.phase==='burn'&&n++<80000) stepFlight(f); if(f.phase==='shake'){ f.outcome='PAD_CRASH'; } return f; }
+
+/* Monte Carlo dispersion analysis. Re-flies the same deterministic model many times with each uncertain
+   input scaled by a random factor. The 1-sigma spreads below are ASSUMED engineering margins (editable),
+   not measured data. The same seed gives the same result. */
+const MC_SIGMA={thrust:.02,isp:.015,drag:.10,mass:.03,rho:.08};
+function monteCarlo(b,opt){
+ opt=opt||{}; const n=Math.max(1,Math.min(opt.n||200,2000)); const sg=Object.assign({},MC_SIGMA,opt.sigma||{});
+ let seed=(opt.seed==null?12345:opt.seed)>>>0; const rnd=()=>{seed=(seed+0x6D2B79F5)>>>0;let t=seed;t=Math.imul(t^t>>>15,t|1);t^=t+Math.imul(t^t>>>7,t|61);return((t^t>>>14)>>>0)/4294967296;};
+ const gauss=()=>{const u=Math.max(1e-12,rnd()),v=rnd();return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v);};
+ const keys=Object.keys(MC_SIGMA),rows=[],counts={};
+ for(let i=0;i<n;i++){
+  const mc={};keys.forEach(k=>{mc[k]=Math.max(.2,1+sg[k]*gauss());});
+  const f=newFlight(b,mc);let c=0;while(f.phase==='burn'&&c++<80000)stepFlight(f);if(f.phase==='shake')f.outcome='PAD_CRASH';
+  const out=f.outcome||'SUBORBITAL';counts[out]=(counts[out]||0)+1;rows.push({mc,out,ap:f.maxY/1000});
+ }
+ const ap=rows.map(r=>r.ap).sort((a,b)=>a-b),q=p=>ap[Math.min(ap.length-1,Math.floor(p*(ap.length-1)+.5))];
+ const mean=ap.reduce((a,b)=>a+b,0)/n,sd=Math.sqrt(ap.reduce((a,b)=>a+(b-mean)*(b-mean),0)/n);
+ const corr=k=>{const xs=rows.map(r=>r.mc[k]),mx=xs.reduce((a,b)=>a+b,0)/n;let sxy=0,sxx=0,syy=0;rows.forEach((r,i)=>{sxy+=(xs[i]-mx)*(r.ap-mean);sxx+=(xs[i]-mx)**2;syy+=(r.ap-mean)**2;});return sxx>0&&syy>0?sxy/Math.sqrt(sxx*syy):0;};
+ const sens=keys.map(k=>({input:k,sigma:sg[k],corr:corr(k)})).sort((a,b)=>Math.abs(b.corr)-Math.abs(a.corr));
+ const lo=ap[0],hi=ap[ap.length-1],B=12,w=(hi-lo)/B||1,hist=Array(B).fill(0);ap.forEach(a=>{hist[Math.min(B-1,Math.floor((a-lo)/w))]++;});
+ const nominal=runHeadless(b);
+ return {n,seed:opt.seed==null?12345:opt.seed,sigma:sg,nominal:{outcome:nominal.outcome,apogeeKm:nominal.maxY/1000},outcomes:counts,
+  pOrbit:(counts.ORBIT||0)/n,pReach:ap.filter(a=>a>=TARGET_ALT/1000).length/n,apogeeKm:{mean,sd,min:lo,p5:q(.05),p50:q(.5),p95:q(.95),max:hi},hist:{lo,width:w,bins:hist},sens};
+}
 /* Ideal (loss-free) delta-v of the ACTUAL assembled vehicle.
    Integrates the same constant-thrust / mass-flow model the flight uses, but with gravity
    and drag removed. Parallel burn (boosters alongside the core) is handled the way the
@@ -449,4 +473,4 @@ const EXAMPLES={
  B:{name:'B · Clean orbit',counts:{camera:1,'solar-wing':1,'booster-side':1},mat:'al-standard',crew:4},
  C:{name:'C · Heavy hauler',counts:{'booster-heavy':2,radar:1,spectrometer:1,'solar-wing':1,rtg:1},mat:'al-standard',crew:4}
 };
-if(typeof module!=='undefined') module.exports={suitAll,LIM,G0,TARGET_ALT,DT,recommend,DESTS,PURPS,FUELS,PROPS,suitability,blend,setCustom,USES,WORLD_TIP,CONST,DEF_COMP,DEFAULT_BUDGET,WORLDS,improve,neighbors,evalBuild,runHeadless,advise,EXAMPLES,MATS,userMaterial,validateUserMaterial,PARTS,efficiency,failures,newFlight,stepFlight,idealDeltaV,vehicleReport,gateReport,COMPETITION,DRAG_CDA,twrOf,deltaVIdeal,massFlow,gravityAt,netPower,validationReport,MODEL_ASSUMPTIONS,missionReport,reportHTML,count};
+if(typeof module!=='undefined') module.exports={suitAll,LIM,G0,TARGET_ALT,DT,recommend,DESTS,PURPS,FUELS,PROPS,suitability,blend,setCustom,USES,WORLD_TIP,CONST,DEF_COMP,DEFAULT_BUDGET,WORLDS,improve,neighbors,evalBuild,runHeadless,monteCarlo,MC_SIGMA,advise,EXAMPLES,MATS,userMaterial,validateUserMaterial,PARTS,efficiency,failures,newFlight,stepFlight,idealDeltaV,vehicleReport,gateReport,COMPETITION,DRAG_CDA,twrOf,deltaVIdeal,massFlow,gravityAt,netPower,validationReport,MODEL_ASSUMPTIONS,missionReport,reportHTML,count};
