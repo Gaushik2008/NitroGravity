@@ -919,7 +919,7 @@ const MODEL_ASSUMPTIONS=[
  'Ascent is vertical by default (1-D). Choosing a pitch program makes it 2-D (altitude and downrange in one vertical plane, flat-plane thrust tilt from a table indexed by altitude, centrifugal relief of gravity). Neither mode models orbital insertion yet, so reaching 100 km is not an orbit.',
  'Pitch programs are simple altitude tables, not guided or optimised trajectories. A pitched flight spends delta-v on horizontal speed, so it can end with a lower apogee than the same vehicle flown straight up.',
  'Thrust is constant per engine (no sea-level to vacuum Isp change). Isp is a fixed number per part.',
- 'Drag uses a Cd*A of 1.0 m^2 at Mach 2 times an assumed Mach-dependent multiplier on Earth (transonic peak near Mach 1.2), the US Standard Atmosphere 1976 on Earth (an exponential tail above 86 km) and a simple exponential atmosphere on Mars. Listed thrust and Isp are vacuum values; ambient pressure throttles them (sea-level fraction 0.90 core, 0.93 boosters). Wind is zero in a nominal flight and enters only the dispersion analysis, through relative airspeed. Vehicle shape is not modelled.',
+ 'Drag uses a Cd*A of 1.0 m^2 at Mach 2 times an assumed Mach-dependent multiplier on Earth (transonic peak near Mach 1.2), the US Standard Atmosphere 1976 on Earth (an exponential tail above 86 km) and a simple exponential atmosphere on Mars. Orbit elements come from the state at engine cutoff on a spherical, non-rotating world with no drag after cutoff; the ORBIT outcome itself still means reaching 100 km. Listed thrust and Isp are vacuum values; ambient pressure throttles them (sea-level fraction 0.90 core, 0.93 boosters). Wind is zero in a nominal flight and enters only the dispersion analysis, through relative airspeed. Vehicle shape is not modelled.',
  'Gravity falls off as 1/r^2 with altitude. Earth rotation and oblateness are ignored.',
  'Fixed time step of 0.05 s with semi-implicit (symplectic) Euler integration: first-order accurate, so results carry a small discretisation error.',
  'On stage separation the core engine section keeps 45% of its dry mass. That fraction is a modelling choice, not a measurement.',
@@ -982,7 +982,7 @@ const OUTCOME_TEXT={ORBIT:'Reached the 100 km target altitude in the simplified 
 function missionReport(b,f,ctx){
  ctx=ctx||{};const vr=vehicleReport(b),gr=gateReport(b),done=!!(f&&f.outcome);
  const gates=gr.rows.map(r=>({id:r.id,name:r.name,unit:r.unit,value:r.value,limit:r.limit,margin:r.margin,pass:r.pass,explain:r.explain,fix:r.fix||''}));
- const flown=done?{outcome:f.outcome,outcomeText:OUTCOME_TEXT[f.outcome]||'',reachedTarget:f.maxY>=TARGET_ALT,apogeeKm:f.maxY/1000,maxQkPa:f.maxQ/1000,stages:stageBudget(b).stages.map(r=>({name:r.name,burnS:r.burn,deltaVms:r.dv,massInKg:r.m0,massOutKg:r.m1,vacThrustN:r.thrust,twrAtIgnition:r.twr0})),maxQAltKm:f.maxQAlt/1000,maxQMach:f.maxQMach,maxMach:f.maxMach,qLimitKPa:f.qLim/1000,
+ const flown=done?{outcome:f.outcome,outcomeText:OUTCOME_TEXT[f.outcome]||'',reachedTarget:f.maxY>=TARGET_ALT,apogeeKm:f.maxY/1000,maxQkPa:f.maxQ/1000,orbit:f.orbit||null,stages:stageBudget(b).stages.map(r=>({name:r.name,burnS:r.burn,deltaVms:r.dv,massInKg:r.m0,massOutKg:r.m1,vacThrustN:r.thrust,twrAtIgnition:r.twr0})),maxQAltKm:f.maxQAlt/1000,maxQMach:f.maxQMach,maxMach:f.maxMach,qLimitKPa:f.qLim/1000,
    flightTimeS:f.t,ascent:{program:PITCH_PROGRAMS[f.pitchKey||'vertical'].name,twoD:!!f.twoD,downrangeKm:(f.x||0)/1000,horizontalSpeedMs:f.vx||0,verticalSpeedMs:f.v||0,flightPathDeg:f.twoD?f.gamma:90},events:(f.events||[]).map(e=>({t:e.t,text:e.s}))}:null;
  const smp=Array.isArray(ctx.samples)?ctx.samples:[];const step=Math.max(1,Math.ceil(smp.length/60));
  const verdict=!done?'NOT FLOWN':(f.outcome==='ORBIT'&&gr.allPass)?'TARGET ALTITUDE REACHED, ALL GATES PASSED':'FAILED';
@@ -1042,6 +1042,28 @@ function newFlight(b,mc){
 }
 function fmass(f){ let m=f.staticDry+f.core.dry+f.core.prop; for(const b of f.boosters) if(b.attached) m+=b.dry+b.prop; return m; }
 function ev(f,s){ f.events.push({t:f.t,s}); f.newEvents=(f.newEvents||[]); f.newEvents.push(s); }
+
+/* Orbital insertion analysis. From the state at engine cutoff (altitude y, vertical speed vr, horizontal
+   speed vt over a spherical, non-rotating world) this returns the Keplerian orbit the vehicle would coast on,
+   ignoring drag after cutoff and Earth's rotation. mu = g R^2. A "stable" orbit needs a perigee at or above
+   minPerigeeKm (the game's 100 km line). dvToStable is the extra delta-v, burned at apogee, that would lift
+   the perigee to that line (or circularise, when the apogee is below it). The vehicle has no propellant left
+   at cutoff, so this is the shortfall, not a plan. */
+function orbitFromState(W,y,vr,vt,minPerigeeKm){
+ const mu=W.g*W.R*W.R,r=W.R+y,minP=(minPerigeeKm==null?TARGET_ALT/1000:minPerigeeKm)*1000;
+ const v2=vr*vr+vt*vt,eps=v2/2-mu/r,h=r*vt,vc=Math.sqrt(mu/r);
+ const out={altKm:y/1000,verticalSpeed:vr,horizontalSpeed:vt,speed:Math.sqrt(v2),circularSpeedHere:vc,energy:eps,bound:eps<0,radial:Math.abs(h)<1e-6*Math.sqrt(mu*r)};
+ if(!(eps<0)){ Object.assign(out,{ecc:null,perigeeKm:null,apogeeKm:null,stable:false,impact:false,dvToStable:null,verdict:'Escape trajectory: faster than escape speed.'}); return out; }
+ const a=-mu/(2*eps),e=Math.sqrt(Math.max(0,1+2*eps*h*h/(mu*mu))),rp=a*(1-e),ra=a*(1+e);
+ out.ecc=e;out.semiMajorKm=a/1000;out.apogeeKm=(ra-W.R)/1000;out.perigeeKm=(rp-W.R)/1000;out.period=2*Math.PI*Math.sqrt(a*a*a/mu);
+ out.impact=rp<W.R;out.stable=rp>=W.R+minP-1;
+ const vApo=ra>0?h/ra:0,target=Math.max(rp,W.R+minP);
+ if(out.stable){ out.dvToStable=0; out.verdict='Stable orbit: perigee '+out.perigeeKm.toFixed(0)+' km, apogee '+out.apogeeKm.toFixed(0)+' km.'; }
+ else if(ra<W.R+minP){ out.dvToStable=null; out.verdict='Apogee '+out.apogeeKm.toFixed(0)+' km is below the '+(minP/1000)+' km line: the vehicle never reaches a usable orbit.'; }
+ else { const vNew=Math.sqrt(2*mu*target/(ra*(ra+target))); out.dvToStable=Math.max(0,vNew-vApo); out.verdict=(out.impact?'Suborbital: the path comes back to the surface. ':'Perigee '+out.perigeeKm.toFixed(0)+' km is too low. ')+'A burn of '+Math.round(out.dvToStable)+' m/s at apogee ('+out.apogeeKm.toFixed(0)+' km) would raise the perigee to '+(minP/1000)+' km.'; }
+ const vCircApo=Math.sqrt(mu/ra); out.dvToCircularize=Math.max(0,vCircApo-vApo);
+ return out;
+}
 function stepFlight(f){
  const dt=DT;
  if(f.phase==='done'||f.phase==='crash'||f.phase==='breakup') return;
@@ -1083,7 +1105,7 @@ function stepFlight(f){
  if(f.phase==='burn'&&q>f.qLim){ f.phase='breakup'; f.outcome='BREAKUP'; ev(f,'Structure failed at max-Q: '+(q/1000).toFixed(1)+' kPa against a limit of '+(f.qLim/1000).toFixed(1)+' kPa'); return; }
  if(Mach>=1&&!f.sonic){ f.sonic=true; ev(f,'Mach 1 at '+(f.y/1000).toFixed(1)+' km'); }
  if(!f.mq&&f.maxQ>1000&&q<f.maxQ*.97){ f.mq=true; ev(f,'Max-Q passed ('+(f.maxQ/1000).toFixed(1)+' kPa)'); }
- if(!f.meco&&f.core.prop<=0){ f.meco=true; ev(f,'Core engine cutoff at '+(f.y/1000).toFixed(1)+' km'); f.mecoT=f.t; }
+ if(!f.meco&&f.core.prop<=0){ f.meco=true; f.cutoff={y:f.y,v:f.v,vx:f.vx||0,t:f.t}; f.orbit=orbitFromState(f.W,f.y,f.v,f.vx||0); ev(f,'Core engine cutoff at '+(f.y/1000).toFixed(1)+' km'); f.mecoT=f.t; }
  if(f.meco&&!f.sep&&f.t>=f.mecoT+.5){ f.sep=true; f.coreDrop=true; f.core.dry*=.45; ev(f,'Stage separation: engine section jettisoned at '+(f.y/1000).toFixed(1)+' km'); }
  if(!f.fair&&f.y>=70000){ f.fair=true; f.fairDrop=true; ev(f,'Fairing jettison at 70 km'); }
  if(f.meco&&f.sep&&F===0&&(f.v<=0||f.y>=TARGET_ALT)){
@@ -1272,7 +1294,7 @@ const EXAMPLES={
  B:{name:'B · Clean orbit',counts:{camera:1,'solar-wing':1,'booster-side':1},mat:'al-standard',crew:4},
  C:{name:'C · Heavy hauler',counts:{'booster-heavy':2,radar:1,spectrometer:1,'solar-wing':1,rtg:1},mat:'al-lithium',crew:4}
 };
-if(typeof module!=='undefined') module.exports={suitAll,LIM,G0,TARGET_ALT,DT,recommend,DESTS,PURPS,FUELS,PROPS,suitability,blend,setCustom,USES,WORLD_TIP,CONST,DEF_COMP,DEFAULT_BUDGET,WORLDS,improve,neighbors,evalBuild,runHeadless,stageBudget,pressureFraction,engineScale,SL_FRAC,dragFactor,MACH_DRAG,Q_LIMIT_PA,atmosphere,windShape,monteCarlo,MC_SIGMA,optimizeDesign,advise,EXAMPLES,MATS,userMaterial,validateUserMaterial,PARTS,efficiency,failures,newFlight,stepFlight,idealDeltaV,vehicleReport,gateReport,COMPETITION,DRAG_CDA,twrOf,deltaVIdeal,massFlow,gravityAt,netPower,validationReport,MODEL_ASSUMPTIONS,missionReport,reportHTML,count,PITCH_PROGRAMS,pitchAt,pitchKey};
+if(typeof module!=='undefined') module.exports={suitAll,LIM,G0,TARGET_ALT,DT,recommend,DESTS,PURPS,FUELS,PROPS,suitability,blend,setCustom,USES,WORLD_TIP,CONST,DEF_COMP,DEFAULT_BUDGET,WORLDS,improve,neighbors,evalBuild,runHeadless,orbitFromState,stageBudget,pressureFraction,engineScale,SL_FRAC,dragFactor,MACH_DRAG,Q_LIMIT_PA,atmosphere,windShape,monteCarlo,MC_SIGMA,optimizeDesign,advise,EXAMPLES,MATS,userMaterial,validateUserMaterial,PARTS,efficiency,failures,newFlight,stepFlight,idealDeltaV,vehicleReport,gateReport,COMPETITION,DRAG_CDA,twrOf,deltaVIdeal,massFlow,gravityAt,netPower,validationReport,MODEL_ASSUMPTIONS,missionReport,reportHTML,count,PITCH_PROGRAMS,pitchAt,pitchKey};
 
 </script>
 <script>
@@ -2875,6 +2897,7 @@ function showDeb(){
   +'<div class="deltas"><span class="d">Efficiency index '+eff+'</span><span class="d">'+money(d.cost)+'</span><span class="d">'+d.days.toFixed(1)+' days to build</span><span class="d">'+Math.round(d.mass)+' kg</span>'+(fl.maxQ>0?'<span class="d">Max-Q '+(fl.maxQ/1000).toFixed(1)+' kPa at '+(fl.maxQAlt/1000).toFixed(1)+' km, Mach '+fl.maxQMach.toFixed(1)+'</span>':'')+cmp+'</div>'
   +'<div class="grid2">'+gates+asc+'</div>'
   +(samples.length>2?'<div class="charts">'+chart('Altitude','km','alt')+chart('Velocity','m/s','v')+'</div>':'')
+  +(fl.orbit?'<div class="mc"><h3>Orbital insertion</h3><p class="mcn">The orbit the vehicle would coast on from engine cutoff. Spherical, non-rotating world, no drag after cutoff. The mission goal above is still the 100 km line.</p><div class="mcg"><div><b>'+(fl.orbit.apogeeKm==null?'escape':Math.round(fl.orbit.apogeeKm)+' km')+'</b><span>apogee</span></div><div><b>'+(fl.orbit.perigeeKm==null?'n/a':(fl.orbit.perigeeKm<0?'below surface':Math.round(fl.orbit.perigeeKm)+' km'))+'</b><span>perigee</span></div><div><b>'+Math.round(fl.orbit.horizontalSpeed)+' m/s</b><span>sideways speed (circular here: '+Math.round(fl.orbit.circularSpeedHere)+')</span></div></div><p class="mcs">'+fl.orbit.verdict+'</p></div>':'')
   +(()=>{const sb=stageBudget(build);return sb.stages.length?'<div class="mc"><h3>Stage budget (vacuum)</h3><p class="mcn">Thrust and Isp are vacuum values. In air the engines lose thrust to back-pressure (core 10%, boosters 7% at sea level), so real ascent delta-v is lower.</p><div class="tbw"><table class="tb"><tr><th>Phase</th><th>Burn</th><th>Delta-v</th><th>Mass in &rarr; out</th><th>T/W at ignition</th></tr>'+sb.stages.map(r=>'<tr><td>'+r.name+'</td><td>'+r.burn.toFixed(0)+' s</td><td>'+Math.round(r.dv)+' m/s</td><td>'+Math.round(r.m0)+' &rarr; '+Math.round(r.m1)+' kg</td><td>'+r.twr0.toFixed(2)+'</td></tr>').join('')+'<tr><th>Total</th><th></th><th>'+Math.round(sb.totalDv)+' m/s</th><th></th><th></th></tr></table></div></div>':'';})()
   +'<div class="mc"><h3>Design optimizer</h3><p class="mcn">Tries every booster mix and structural material with your payload and crew kept as they are. A design only counts if it passes every gate and reaches orbit in at least 90% of dispersed flights.</p><div id="optOut"><select id="optObj" aria-label="Optimize for"><option value="cost">Lowest cost</option><option value="efficiency">Best efficiency</option><option value="mass">Lowest mass</option><option value="time">Fastest build</option></select> <button class="btn" data-deb="opt">Find best designs</button></div></div>'
   +'<div class="mc"><h3>Dispersion analysis (Monte Carlo)</h3><p class="mcn">Re-flies this design 300 times with assumed small errors in thrust, Isp, drag, mass, air density and wind. Spreads are assumptions, not measured data.</p><div id="mcOut"><button class="btn" data-deb="mc">Run 300 flights</button></div></div>'
