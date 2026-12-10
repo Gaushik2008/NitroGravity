@@ -560,7 +560,17 @@ function openValidation(){
  rows.forEach(r=>{const tr=mk('tr');const c0=mk('td',null,r.name+(r.note?'  ('+r.note+')':''));
   tr.appendChild(c0);tr.appendChild(mk('td',null,fmtV(r.expected)+(r.unit?' '+r.unit:'')));tr.appendChild(mk('td',null,fmtV(r.actual)+(r.unit&&typeof r.actual==='number'?' '+r.unit:'')));
   tr.appendChild(mk('td',null,typeof r.tol==='number'?'± '+fmtV(r.tol):r.tol));tr.appendChild(mk('td',r.pass?'p':'f',r.pass?'PASS':'FAIL'));t.appendChild(tr);});
- box.appendChild(t);box.appendChild(mk('h2',null,'Model assumptions and limits'));
+ box.appendChild(t);
+ try{const A=validateAgainstFlight(null,'standard'),G=validateAgainstFlight(null,'gentle');
+  box.appendChild(mk('h2',null,'Comparison with a real flight'));
+  box.appendChild(mk('p',null,'The model is pointed at the Apollo 11 Saturn V first stage built from NASA published masses, thrust and burn time, flown to engine cutoff, and compared with the published flight. This shows how far the model is from one real rocket. It is not a pass or fail test, and one vehicle does not validate the whole model.'));
+  const t2=mk('table','val-t');const h2=mk('tr');['Quantity','Published','Model, standard pitch','Error','Model, gentle pitch','Error'].forEach(x=>h2.appendChild(mk('th',null,x)));t2.appendChild(h2);
+  const f1=(v,u)=>(Math.abs(v)>=100?Math.round(v):v.toFixed(1))+' '+u,pc=e=>e==null||!isFinite(e)?'n/a':(e>0?'+':'')+Math.round(e)+'%';
+  A.rows.forEach((r,i)=>{const g=G.rows[i],tr=mk('tr');tr.appendChild(mk('td',null,r.name));tr.appendChild(mk('td',null,f1(r.published,r.unit)));tr.appendChild(mk('td',null,f1(r.model,r.unit)));tr.appendChild(mk('td',Math.abs(r.errorPct)<=15?'p':'f',pc(r.errorPct)));tr.appendChild(mk('td',null,f1(g.model,g.unit)));tr.appendChild(mk('td',Math.abs(g.errorPct)<=15?'p':'f',pc(g.errorPct)));t2.appendChild(tr);});
+  box.appendChild(t2);
+  box.appendChild(mk('p',null,'Assumed, because the sources do not give them: drag area (Cd 0.4 at Mach 2 on the 10.09 m diameter), the pitch program (the flown one is not in the sources, so two stock programs are shown and neither is tuned), and a sea-level thrust fraction of 0.90. Green means within 15%. Altitude, speed and flight-path angle at cutoff depend heavily on the pitch program. Sources: '+A.sources.join('; ')+'.'));
+ }catch(err){console.error(err);}
+ box.appendChild(mk('h2',null,'Model assumptions and limits'));
  const ul=mk('ul');MODEL_ASSUMPTIONS.forEach(x=>ul.appendChild(mk('li',null,x)));box.appendChild(ul);
  dlg.appendChild(box);dlg.hidden=false;close.focus();}
 function closeValidation(){const d=$('#valDlg');d.hidden=true;const b=$('#valBtn');if(b)b.focus();}

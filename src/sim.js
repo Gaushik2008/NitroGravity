@@ -437,7 +437,7 @@ function stepFlight(f){
  const wnd=(f.mc&&f.mc.wind&&W.layered)?f.mc.wind*windShape(f.y):0,vrel=Math.sqrt(f.v*f.v+wnd*wnd);
  const spd=f.twoD?Math.sqrt((f.vx-wnd)*(f.vx-wnd)+f.v*f.v):vrel;
  const Mach=W.layered?spd/A.a:0; if(Mach>f.maxMach) f.maxMach=Mach;
- const cda=DRAG_CDA*(W.layered&&!f.flatDrag?dragFactor(Mach):1)*(f.mc?f.mc.drag:1);
+ const cda=(f.cdaBase||DRAG_CDA)*(W.layered&&!f.flatDrag?dragFactor(Mach):1)*(f.mc?f.mc.drag:1);
  const g=W.g*Math.pow(W.R/(W.R+f.y),2);
  let a;
  if(!f.twoD){
@@ -592,6 +592,49 @@ function tradeFront(pts){
 function tradeStudy(b,opt){
  opt=opt||{}; const pts=tradeCandidates(b).map(c=>tradePoint(c,opt.n||100,opt.seed,opt.reliability));
  const front=tradeFront(pts); return {points:pts,front,evaluated:pts.length};
+}
+
+/* Validation against a real flight. The model is pointed at a real vehicle built from published numbers and flown
+   to engine cutoff, then its event times, altitudes and speeds are compared with the published ones.
+   Reference case: Apollo 11 Saturn V, S-IC first stage (AS-506, 16 July 1969). Published inputs (NASA SP-4029
+   "Apollo by the Numbers", ground ignition weights and ascent phase tables): total vehicle 6,477,875 lb, S-IC
+   total 5,023,648 lb, S-IC dry 287,531 lb, thrust as flown 7,552,000 lbf, propellant burned 2,131,884 kg over
+   168.03 s. Isp follows from thrust and mass flow. NOT published and therefore ASSUMED: the drag area (Cd 0.4 at
+   Mach 2 on the 10.09 m diameter) and the pitch program (the flown program is not in the sources; the model's
+   two stock programs are used, uncalibrated). Earth rotation is not modelled and published Earth-fixed speed is
+   compared with the model's ground-relative speed. Differences are reported as they come out. */
+const LB=.45359237,LBF=4.4482216152605;
+const SATURN_S_IC={
+ name:'Apollo 11 Saturn V, S-IC stage',
+ inputs:{totalVehicleKg:6477875*LB,stageTotalKg:5023648*LB,stageDryKg:287531*LB,thrustSeaLevelN:7552000*LBF,propBurnedKg:2131884,burnS:168.03,diameterM:10.089,cdAtMach2:.4},
+ published:{mach1:{t:66.3,altKm:4.236*1.852},maxQ:{t:83.0,altKm:7.326*1.852,kPa:735.17*47.88026/1000},cutoff:{t:161.63,altKm:35.701*1.852,earthFixedMs:7851.9*.3048,flightPathDeg:19.114,downrangeKm:50.529*1.852}},
+ sources:['NASA SP-4029 Apollo 11 ascent phase table (events, altitude, velocity, flight-path angle)','NASA SP-4029 ground ignition weights','NASA SP-4029 ascent data (max q, S-IC burn duration)']
+};
+function referenceFlight(ref,pitchKey){
+ const I=ref.inputs,f=newFlight(EXAMPLES.B);
+ const mdot=I.propBurnedKg/I.burnS,ispSL=I.thrustSeaLevelN/(mdot*G0),dry=I.stageDryKg,prop=I.stageTotalKg-I.stageDryKg;
+ f.core={dry,prop:I.propBurnedKg,thrust:I.thrustSeaLevelN/SL_FRAC.core,isp:ispSL/SL_FRAC.core};
+ f.boosters=[]; f.staticDry=I.totalVehicleKg-I.stageTotalKg+(prop-I.propBurnedKg);
+ f.cdaBase=I.cdAtMach2*Math.PI*Math.pow(I.diameterM/2,2);
+ f.d=Object.assign({},f.d,{loadG:0,limit:99,gates:Object.assign({},f.d.gates,{struct:{pass:true},twr:{pass:true}})}); f.qLim=1e12;
+ f.phase='burn'; f.W=WORLDS.earth; f.pitchKey=pitchKey; f.pitchTable=PITCH_PROGRAMS[pitchKey].table; f.twoD=true;
+ const rec={},mass0=fmass(f); let n=0;
+ while(!f.meco&&n++<200000){ stepFlight(f);
+  if(!rec.mach1&&f.maxMach>=1) rec.mach1={t:f.t,altKm:f.y/1000};
+  if(f.maxQ>0&&f.maxQT===f.t) rec.maxQ={t:f.t,altKm:f.y/1000,kPa:f.maxQ/1000}; }
+ rec.maxQ=rec.maxQ||{t:f.maxQT,altKm:f.maxQAlt/1000,kPa:f.maxQ/1000};
+ rec.cutoff={t:f.t,altKm:f.y/1000,earthFixedMs:Math.sqrt(f.v*f.v+f.vx*f.vx),flightPathDeg:Math.atan2(f.v,f.vx)*180/Math.PI,downrangeKm:f.x/1000};
+ return {flight:f,measured:rec,pitchKey,ispSeaLevel:ispSL,mass0};
+}
+function validateAgainstFlight(ref,pitchKey){
+ ref=ref||SATURN_S_IC; pitchKey=pitchKey||'standard';
+ const r=referenceFlight(ref,pitchKey),p=ref.published,m=r.measured,rows=[];
+ const add=(name,unit,pub,mod,note)=>rows.push({name,unit,published:pub,model:mod,error:mod-pub,errorPct:pub!==0?100*(mod-pub)/pub:null,note:note||''});
+ add('Mach 1 time','s',p.mach1.t,m.mach1?m.mach1.t:NaN); add('Mach 1 altitude','km',p.mach1.altKm,m.mach1?m.mach1.altKm:NaN);
+ add('Max-Q time','s',p.maxQ.t,m.maxQ.t); add('Max-Q altitude','km',p.maxQ.altKm,m.maxQ.altKm); add('Max-Q dynamic pressure','kPa',p.maxQ.kPa,m.maxQ.kPa);
+ add('Engine cutoff altitude','km',p.cutoff.altKm,m.cutoff.altKm); add('Cutoff ground speed','m/s',p.cutoff.earthFixedMs,m.cutoff.earthFixedMs,'Published Earth-fixed speed; the model has no Earth rotation.');
+ add('Cutoff flight-path angle','deg',p.cutoff.flightPathDeg,m.cutoff.flightPathDeg,'Depends mostly on the assumed pitch program.'); add('Downrange at cutoff','km',p.cutoff.downrangeKm,m.cutoff.downrangeKm,'Depends mostly on the assumed pitch program.');
+ return {case:ref.name,pitchProgram:PITCH_PROGRAMS[pitchKey].name,assumed:['Drag area from Cd 0.4 at Mach 2','Pitch program: stock '+pitchKey+', not the flown one','Sea-level thrust fraction 0.90 from the model default'],sources:ref.sources,ispSeaLevelS:r.ispSeaLevel,rows};
 }
 function runHeadless(b){ const f=newFlight(b); let n=0; while(f.phase==='burn'&&n++<80000) stepFlight(f); if(f.phase==='shake'){ f.outcome='PAD_CRASH'; } return f; }
 
@@ -790,4 +833,4 @@ const EXAMPLES={
  B:{name:'B · Clean orbit',counts:{camera:1,'solar-wing':1,'booster-side':1},mat:'al-standard',crew:4},
  C:{name:'C · Heavy hauler',counts:{'booster-heavy':2,radar:1,spectrometer:1,'solar-wing':1,rtg:1},mat:'al-lithium',crew:4}
 };
-if(typeof module!=='undefined') module.exports={suitAll,LIM,G0,TARGET_ALT,DT,recommend,DESTS,PURPS,FUELS,PROPS,suitability,blend,setCustom,USES,WORLD_TIP,CONST,DEF_COMP,DEFAULT_BUDGET,WORLDS,improve,neighbors,evalBuild,runHeadless,REL_RATES,tornado,sweep2D,sweepCell,tradeStudy,tradeCandidates,tradePoint,tradeFront,SWEEP_PARAMS,transferPlan,transferCheck,missionTimeline,deltaVBudget,orbitFromState,stageBudget,pressureFraction,engineScale,SL_FRAC,dragFactor,MACH_DRAG,Q_LIMIT_PA,atmosphere,windShape,monteCarlo,MC_SIGMA,optimizeDesign,advise,EXAMPLES,MATS,userMaterial,validateUserMaterial,PARTS,efficiency,failures,newFlight,stepFlight,idealDeltaV,vehicleReport,gateReport,COMPETITION,DRAG_CDA,twrOf,deltaVIdeal,massFlow,gravityAt,netPower,validationReport,MODEL_ASSUMPTIONS,missionReport,reportHTML,count,PITCH_PROGRAMS,pitchAt,pitchKey};
+if(typeof module!=='undefined') module.exports={suitAll,LIM,G0,TARGET_ALT,DT,recommend,DESTS,PURPS,FUELS,PROPS,suitability,blend,setCustom,USES,WORLD_TIP,CONST,DEF_COMP,DEFAULT_BUDGET,WORLDS,improve,neighbors,evalBuild,runHeadless,REL_RATES,SATURN_S_IC,referenceFlight,validateAgainstFlight,tornado,sweep2D,sweepCell,tradeStudy,tradeCandidates,tradePoint,tradeFront,SWEEP_PARAMS,transferPlan,transferCheck,missionTimeline,deltaVBudget,orbitFromState,stageBudget,pressureFraction,engineScale,SL_FRAC,dragFactor,MACH_DRAG,Q_LIMIT_PA,atmosphere,windShape,monteCarlo,MC_SIGMA,optimizeDesign,advise,EXAMPLES,MATS,userMaterial,validateUserMaterial,PARTS,efficiency,failures,newFlight,stepFlight,idealDeltaV,vehicleReport,gateReport,COMPETITION,DRAG_CDA,twrOf,deltaVIdeal,massFlow,gravityAt,netPower,validationReport,MODEL_ASSUMPTIONS,missionReport,reportHTML,count,PITCH_PROGRAMS,pitchAt,pitchKey};

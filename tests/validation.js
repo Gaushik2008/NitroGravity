@@ -1,0 +1,24 @@
+// Validation against a real flight (Apollo 11 Saturn V S-IC)
+const S=require('../src/sim.js');let ok=true;const t=(n,c,x)=>{console.log((c?'ok   ':'FAIL ')+n+(x?'  ('+x+')':''));if(!c)ok=false;};
+const I=S.SATURN_S_IC.inputs,P=S.SATURN_S_IC.published;
+t('published inputs convert correctly: 6,477,875 lb is about 2.938e6 kg',Math.abs(I.totalVehicleKg-2938315)<50,I.totalVehicleKg.toFixed(0));
+t('S-IC thrust 7,552,000 lbf is about 33.59 MN',Math.abs(I.thrustSeaLevelN-33.593e6)<2e4);
+t('max-Q 735.17 lbf/ft2 is about 35.2 kPa',Math.abs(P.maxQ.kPa-35.2)<.05,P.maxQ.kPa.toFixed(2)+' kPa');
+const A=S.validateAgainstFlight(null,'standard'),G=S.validateAgainstFlight(null,'gentle');
+t('effective sea-level Isp follows from thrust and mass flow (about 270 s)',Math.abs(A.ispSeaLevelS-270)<1,A.ispSeaLevelS.toFixed(1)+' s');
+t('every row has a published value, a finite model value and an error',A.rows.length===9&&A.rows.every(r=>isFinite(r.published)&&isFinite(r.model)&&isFinite(r.error)));
+t('assumptions and sources are listed',A.assumed.length>=3&&A.sources.length>=3);
+const r=n=>A.rows.find(x=>x.name===n),g=n=>G.rows.find(x=>x.name===n);
+t('the vehicle goes supersonic within 25% of the published time',Math.abs(r('Mach 1 time').errorPct)<25,r('Mach 1 time').model.toFixed(1)+' s vs '+r('Mach 1 time').published+' s');
+t('Mach 1 altitude within 25%',Math.abs(r('Mach 1 altitude').errorPct)<25);
+t('max-Q time within 15%',Math.abs(r('Max-Q time').errorPct)<15);
+t('max-Q altitude within 30%',Math.abs(r('Max-Q altitude').errorPct)<30);
+t('max-Q pressure within 40% (drag area is assumed)',Math.abs(r('Max-Q dynamic pressure').errorPct)<40,r('Max-Q dynamic pressure').model.toFixed(1)+' kPa');
+t('cutoff speed within 20%',Math.abs(r('Cutoff ground speed').errorPct)<20);
+t('cutoff altitude within 30%',Math.abs(r('Engine cutoff altitude').errorPct)<30);
+t('a steeper pitch program (gentle) gives a higher flight-path angle and less downrange than standard',g('Cutoff flight-path angle').model>r('Cutoff flight-path angle').model&&g('Downrange at cutoff').model<r('Downrange at cutoff').model);
+const f=S.referenceFlight(S.SATURN_S_IC,'standard').flight;
+t('the reference flight burns for the published duration',Math.abs(f.t-I.burnS)<1,f.t.toFixed(1)+' s');
+t('the vehicle starts at the published ground-ignition mass',Math.abs(S.referenceFlight(S.SATURN_S_IC,'standard').mass0-I.totalVehicleKg)<1);
+t('the ordinary game flights are untouched by the reference override',S.runHeadless(S.EXAMPLES.B).outcome==='ORBIT');
+process.exit(ok?0:1);
