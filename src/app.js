@@ -114,7 +114,7 @@ function buildRocket(b){
   tag(heavy?'booster-heavy':'booster-side',bg);o.boosters.push({g:bg,x:x,flame:fl});
  });
  const ns=count(b,'solar-wing');
- for(let j=0;j<ns;j++){const s=j===0?1:-1;const w=new THREE.Group();w.position.z=s*.56;/* hinge sits on the hull surface (r .56); boom and panels unfold outward from it and stay attached */w.add(mesh(new THREE.CylinderGeometry(.05,.05,.64,10),dark,0,3.3,s*.32)).rotation.x=Math.PI/2;core.add(mesh(new THREE.BoxGeometry(.2,.14,.16),dark,0,3.3,s*.56));
+ for(let j=0;j<ns;j++){const s=j===0?1:-1;const w=new THREE.Group();w.position.z=s*.56;/* hinge sits on the hull surface (r .56); boom and panels unfold outward from it and stay attached */{const bm=mesh(new THREE.CylinderGeometry(.05,.05,.64,10),dark,0,3.3,s*.32);bm.rotation.x=Math.PI/2;w.add(bm);}core.add(mesh(new THREE.BoxGeometry(.2,.14,.16),dark,0,3.3,s*.56));
   if(!_ptex){_ptex=panelTex();_ptex.encoding=THREE.sRGBEncoding;}
   for(let i=0;i<3;i++){const zc=s*(1.24+i*.7);w.add(mesh(new THREE.BoxGeometry(1.06,.03,.66),gold,0,3.29,zc-s*.56));w.add(mesh(new THREE.BoxGeometry(.98,.04,.58),new THREE.MeshStandardMaterial({map:_ptex,roughness:.25,metalness:.7,emissive:0x061a33}),0,3.31,zc-s*.56));}
   tag('solar-wing',w);}
