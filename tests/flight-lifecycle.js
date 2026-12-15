@@ -63,7 +63,7 @@ async function fly(w, design, opts) {
     assert(st.physics.maxKm >= 100, 'apogee ' + st.physics.maxKm);
     assert.strictEqual(r.visual.rendered, false, 'jsdom has no WebGL, so nothing was drawn');
     assert.strictEqual(st.mode, 'ended', 'the UI reached its end state');
-    assert.strictEqual(d.querySelector('#status').textContent, 'Orbit reached', 'the status pill shows the verified outcome');
+    assert.strictEqual(d.querySelector('#status').textContent, '100 km milestone reached', 'the status pill names the altitude milestone');
     assert(!dom.window.__errors.length, 'page errors: ' + dom.window.__errors.join(' | '));
     w.close();
   });

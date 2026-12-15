@@ -130,7 +130,7 @@ function suitAll(b){
   const padOk=d.gates.twr.pass&&d.gates.mass.pass;
   R.push(padOk?{k:'ok',t:'Mass: '+Math.round(d.mass)+' kg, thrust-to-weight '+d.twr.toFixed(2)+'.'}:(anyPad?{k:'bad',t:'Mass: '+Math.round(d.mass)+' kg gives thrust-to-weight '+d.twr.toFixed(2)+'. Fails the pad rules, other materials pass.'}:{k:'info',t:'Mass: thrust-to-weight is '+d.twr.toFixed(2)+' with every material. Add thrust or cut mass in the design.'}));
   const reach=f.maxY>=TARGET_ALT;
-  R.push(reach?{k:'ok',t:'Ascent: reaches '+(f.maxY/1000).toFixed(0)+' km.'}:(anyReach?{k:'bad',t:'Ascent: only '+(f.maxY/1000).toFixed(0)+' km, other materials reach orbit.'}:{k:'info',t:'Ascent: '+(f.maxY/1000).toFixed(0)+' km. No material reaches orbit with this design, so add propellant or thrust.'}));
+  R.push(reach?{k:'ok',t:'Ascent: reaches '+(f.maxY/1000).toFixed(0)+' km.'}:(anyReach?{k:'bad',t:'Ascent: only '+(f.maxY/1000).toFixed(0)+' km; other materials reach the 100 km milestone.'}:{k:'info',t:'Ascent: '+(f.maxY/1000).toFixed(0)+' km. No material reaches the 100 km milestone with this design, so add propellant or thrust.'}));
   R.push(d.days<=30?{k:'ok',t:'Build time: '+d.days.toFixed(0)+' days.'}:d.days<=45?{k:'warn',t:'Build time: '+d.days.toFixed(0)+' days, slow.'}:{k:'bad',t:'Build time: '+d.days.toFixed(0)+' days, too slow.'});
   const cl=(v,a,c)=>Math.max(a,Math.min(c,v));
   sc.strength=cl(margin-1,0,1); sc.heat=cl((hr-.7)/.5,0,1); sc.cost=share>1?0:cl(1-(share-.35)/.65*.8,0,1);
@@ -328,7 +328,7 @@ function validationReport(){
    Built only from the build, the finished flight and the supplied context. Nothing is filled in by default:
    a flight that did not finish has outcome null, and a failed one is reported as failed. Research references
    are included only if the caller passes real ones. */
-const OUTCOME_TEXT={ORBIT:'Reached the 100 km target altitude in the simplified vertical-ascent model. This is not a verified orbit.',
+const OUTCOME_TEXT={ORBIT:'Reached the 100 km altitude milestone in the simplified ascent model. This is not orbital insertion.',
  POWER:'Reached 100 km but the power budget was negative, so the mission failed.',PAD_CRASH:'Thrust-to-weight was too low to lift off. Vehicle lost on the pad.',
  BREAKUP:'Structure failed under flight load. Vehicle lost.',SUBORBITAL:'Propellant ran out before 100 km. Suborbital flight.'};
 function missionReport(b,f,ctx){
@@ -337,7 +337,7 @@ function missionReport(b,f,ctx){
  const flown=done?{outcome:f.outcome,outcomeText:OUTCOME_TEXT[f.outcome]||'',reachedTarget:f.maxY>=TARGET_ALT,apogeeKm:f.maxY/1000,maxQkPa:f.maxQ/1000,orbit:f.orbit||null,timeline:missionTimeline(f),deltaVBudget:deltaVBudget(f),stages:stageBudget(b).stages.map(r=>({name:r.name,burnS:r.burn,deltaVms:r.dv,massInKg:r.m0,massOutKg:r.m1,vacThrustN:r.thrust,twrAtIgnition:r.twr0})),maxQAltKm:f.maxQAlt/1000,maxQMach:f.maxQMach,maxMach:f.maxMach,qLimitKPa:f.qLim/1000,
    flightTimeS:f.t,ascent:{program:PITCH_PROGRAMS[f.pitchKey||'vertical'].name,twoD:!!f.twoD,downrangeKm:(f.x||0)/1000,horizontalSpeedMs:f.vx||0,verticalSpeedMs:f.v||0,flightPathDeg:f.twoD?f.gamma:90},events:(f.events||[]).map(e=>({t:e.t,text:e.s}))}:null;
  const smp=Array.isArray(ctx.samples)?ctx.samples:[];const step=Math.max(1,Math.ceil(smp.length/60));
- const verdict=!done?'NOT FLOWN':(f.outcome==='ORBIT'&&gr.allPass)?'TARGET ALTITUDE REACHED, ALL GATES PASSED':'FAILED';
+ const verdict=!done?'NOT FLOWN':(f.outcome==='ORBIT'&&gr.allPass)?'ASCENT MILESTONE REACHED, ALL GATES PASSED':'FAILED';
  const refs=Array.isArray(ctx.research)?ctx.research.filter(r=>r&&r.url&&r.title):[];
  return {schema:'nitrogravity-mission-report/1',generatedAt:ctx.generatedAt||null,
   mission:{name:ctx.name||'Untitled',purpose:ctx.purpose||'',destination:gr.world,material:MATS[b.mat]?MATS[b.mat].n:b.mat,crew:b.crew,
@@ -570,7 +570,7 @@ function sweep2D(b,opt){
  return {x:{key:xk,name:X.n,unit:X.unit,values:xs},y:{key:yk,name:Y.n,unit:Y.unit,values:ys},metric,n,cells};
 }
 /* Cost versus robustness. Every booster mix and structural material (payload and crew kept) that passes all
-   gates, each with its Monte Carlo chance of reaching orbit. A design is on the Pareto front when no other
+   gates, each with its Monte Carlo chance of reaching the 100 km ascent milestone. A design is on the Pareto front when no other
    design is both cheaper (or equal) and more likely to reach orbit (or equal), with at least one strictly better. */
 function tradeCandidates(b){
  const bid=PARTS.filter(p=>p.booster).map(p=>p.id),mats=Object.keys(MATS).filter(k=>k!=='custom');
@@ -685,7 +685,7 @@ function monteCarlo(b,opt){
 /* Design optimizer. Exhaustively tries every booster mix (0-2 boosters across both types) and every built-in
    structural material on top of the user's own payload and crew (which stay fixed), flies each design, keeps
    those that pass every gate and reach orbit, ranks them by the chosen objective, then Monte-Carlo-checks the
-   best ones so a design only counts as robust if it reaches orbit in at least minP of dispersed flights. */
+   best ones so a design only counts as robust if it reaches the 100 km ascent milestone in at least minP of dispersed flights. */
 function optimizeDesign(b,opt){
  opt=opt||{}; const mcOpt=x=>Object.assign(x,opt.reliability?{reliability:true,rates:opt.rates}:{}); const obj=opt.objective||'cost', minP=opt.minP==null?.9:opt.minP, nmc=opt.n||150, top=opt.top||5;
  const score={cost:(f)=>f.d.cost,efficiency:(f)=>-efficiency(f.d),mass:(f)=>f.d.mass,time:(f)=>f.d.days}[obj]||null; if(!score) throw new Error('unknown objective '+obj);

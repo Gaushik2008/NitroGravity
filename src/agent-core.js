@@ -107,7 +107,7 @@
   }
 
   const CAUSE = {
-    ORBIT: 'Reached 100 km with positive power. Mission success.',
+    ORBIT: 'Reached the 100 km altitude milestone with positive power. Orbital insertion is not verified.',
     PAD_CRASH: 'Thrust-to-weight was below 1.2, so the rocket could not leave the pad.',
     BREAKUP: 'Liftoff load was higher than the structure material can hold, so it broke up.',
     SUBORBITAL: 'It ran out of delta-v before reaching 100 km.',
@@ -450,7 +450,7 @@
         ];
         const head = name === 'apply_design' ? 'Built on the pad: ' + label(res.on_pad) + '. ' : '';
         const tail = name === 'apply_design' && res.passes_all ? ' Not flown yet: launch is the next stage.' : '';
-        return { ok: true, text: head + (res.passes_all ? 'Every gate passes and it reaches orbit.' : 'Fails: ' + res.failing.join(', ').replace(/_/g, ' ') + '.') + tail, chips };
+        return { ok: true, text: head + (res.passes_all ? 'Every gate passes and the simulated ascent reaches 100 km; orbital insertion is not verified.' : 'Fails: ' + res.failing.join(', ').replace(/_/g, ' ') + '.') + tail, chips };
       }
       if (name === 'suggest_fixes') {
         const c = res.candidates || [];
