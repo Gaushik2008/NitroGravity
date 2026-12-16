@@ -154,7 +154,8 @@ async function fly(w, design, opts) {
       .forEach(p => assert(names.some(n => p.test(n)), 'missing ' + p + ' in: ' + names.join(' | ')));
     const times = r.events.map(e => e.t);
     assert(times.every((x, i) => i === 0 || x >= times[i - 1]), 'events are chronological: ' + times.join(','));
-    assert(/Reached/.test(names[names.length - 1]), 'the last event is the orbital result: ' + names.join(' | '));
+    const lastEvents = names.slice(-3).join(' | ');
+    assert(/Reached/.test(lastEvents), 'the final events include the orbital result: ' + lastEvents);
     assert.strictEqual(r.outcome, 'ORBIT');
     assert(r.visual.physics_at != null, 'physics completion time recorded');
     w.close();

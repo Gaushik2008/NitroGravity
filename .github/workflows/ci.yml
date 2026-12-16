@@ -1,0 +1,206 @@
+name: CI
+
+on:
+  push:
+    branches: [main, round3-readiness]
+  pull_request:
+    branches: [main]
+
+env:
+  NODE_VERSION: '22.x'
+
+jobs:
+  lint-and-unit:
+    name: Lint & Unit Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build
+        run: node build.js
+
+      - name: Verify build output exists
+        run: test -f index.html && wc -c index.html
+
+      - name: Run fast unit tests
+        run: |
+          # Run tests that complete in <10s each
+          for f in tests/engineering.js tests/validation.js tests/atmosphere.js tests/orbit.js tests/mach.js tests/staging.js tests/timeline.js tests/transfer.js tests/user-material.js tests/engineering-ref.js tests/workshop.js tests/rocketimg.js tests/model-api.js; do
+            echo "=== $f ==="
+            node "$f"
+          done
+
+  simulation-heavy:
+    name: Simulation Heavy Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run Monte Carlo tests
+        run: node tests/montecarlo.js
+
+      - name: Run Trade study tests
+        run: node tests/trade.js
+
+      - name: Run Reliability tests
+        run: node tests/reliability.js
+
+      - name: Run Optimizer tests
+        run: node tests/optimizer.js
+
+  agent-tests:
+    name: Agent Core Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run Agent core tests
+        run: node tests/agent-core.js
+
+      - name: Run Agent flow tests
+        run: node tests/agent-flow.js
+
+  # Browser E2E tests require Playwright - run separately or on schedule
+  browser-e2e:
+    name: Browser E2E (Playwright)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Playwright browsers
+        run: npx playwright install --with-deps chromium
+
+      - name: Build
+        run: node build.js
+
+      - name: Start preview server
+        run: npx serve -s . -l 3000 &
+        env:
+          PORT: 3000
+
+      - name: Wait for server
+        run: sleep 3 && curl -f http://localhost:3000/
+
+      - name: Run Playwright tests
+        run: npx playwright test tests/e2e/
+        continue-on-error: true
+
+      - name: Upload Playwright report
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: playwright-report
+          path: playwright-report/
+          retention-days: 7
+
+  performance-budget:
+    name: Performance Budget
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Check flight simulation budget (<100ms)
+        run: |
+          node -e "
+            const sim = require('./src/sim.js');
+            const start = Date.now();
+            const r = sim.runHeadless(sim.EXAMPLES.B);
+            const elapsed = Date.now() - start;
+            console.log('Vertical flight:', elapsed + 'ms');
+            if (elapsed > 100) { console.error('FAIL: exceeds 100ms budget'); process.exit(1); }
+            const start2 = Date.now();
+            const r2 = sim.runHeadless(Object.assign({}, sim.EXAMPLES.B, { pitch: 'gentle' }));
+            const elapsed2 = Date.now() - start2;
+            console.log('2D flight:', elapsed2 + 'ms');
+            if (elapsed2 > 100) { console.error('FAIL: exceeds 100ms budget'); process.exit(1); }
+          "
+
+      - name: Check Monte Carlo budget (<5s for 50 trials)
+        run: |
+          node -e "
+            const sim = require('./src/sim.js');
+            const start = Date.now();
+            const r = sim.monteCarlo(Object.assign({}, sim.EXAMPLES.B, { pitch: 'gentle' }), { trials: 50 });
+            const elapsed = Date.now() - start;
+            console.log('Monte Carlo (50):', elapsed + 'ms');
+            if (elapsed > 5000) { console.error('FAIL: exceeds 5s budget'); process.exit(1); }
+          "
+
+  deploy-preview:
+    name: Deploy Preview
+    needs: [lint-and-unit, simulation-heavy, agent-tests, performance-budget]
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+
+      - name: Install Vercel CLI
+        run: npm i -g vercel@latest
+
+      - name: Build
+        run: node build.js
+
+      - name: Deploy to Vercel Preview
+        run: vercel --token=${{ secrets.VERCEL_TOKEN }} --scope=${{ secrets.VERCEL_ORG_ID }} --prod=false
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}

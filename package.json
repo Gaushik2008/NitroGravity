@@ -1,0 +1,39 @@
+{
+  "name": "nitrogravity",
+  "version": "1.0.0",
+  "description": "<div align=\"center\">",
+  "main": "build.js",
+  "directories": {
+    "doc": "docs",
+    "test": "tests"
+  },
+  "scripts": {
+    "test": "node tests/engineering.js && node tests/validation.js && node tests/atmosphere.js && node tests/orbit.js && node tests/mach.js && node tests/staging.js && node tests/timeline.js && node tests/transfer.js && node tests/user-material.js && node tests/engineering-ref.js && node tests/workshop.js && node tests/rocketimg.js && node tests/model-api.js",
+    "test:heavy": "node tests/montecarlo.js && node tests/trade.js && node tests/reliability.js && node tests/optimizer.js",
+    "test:agent": "node tests/agent-core.js && node tests/agent-flow.js",
+    "test:browser": "node tests/flight-lifecycle.js && node tests/proxy-http.js",
+    "test:all": "npm test && npm run test:heavy && npm run test:agent",
+    "test:e2e": "playwright test",
+    "test:e2e:headed": "playwright test --headed",
+    "build": "node build.js",
+    "serve": "npx serve -s . -l 3000",
+    "dev": "npm run build && npm run serve"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Gaushik2008/NitroGravity.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "bugs": {
+    "url": "https://github.com/Gaushik2008/NitroGravity/issues"
+  },
+  "homepage": "https://github.com/Gaushik2008/NitroGravity#readme",
+  "devDependencies": {
+    "jsdom": "^29.1.1",
+    "@playwright/test": "^1.45.0",
+    "playwright": "^1.45.0",
+    "serve": "^14.2.0"
+  }
+}
