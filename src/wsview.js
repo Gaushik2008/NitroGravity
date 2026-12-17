@@ -278,5 +278,5 @@
  if(window.ResizeObserver)new ResizeObserver(()=>{if(root.hidden)return;size();draw();}).observe(cv);
  window.addEventListener('resize',()=>{if(!root.hidden){size();draw();}});
 
- window.NGWS={show(on){root.hidden=!on;if(on){size();refresh(true);fitCam(true);draw();}else if(mode==='fly')stopFly();},get design(){return D;},get analysis(){return A;},launch:startFly,select(id){sel=id;panels(true);draw();},state(){return {mode:mode,pb:pb&&{t:pb.t,done:pb.done,outcome:pb.f.outcome}};}};
+ window.NGWS={show(on){root.hidden=!on;if(on){size();refresh(true);}else if(mode==='fly')stopFly();},get design(){return D;},get analysis(){return A;},launch:startFly,select(id){sel=id;panels(true);draw();},state(){return {mode:mode,pb:pb&&{t:pb.t,done:pb.done,outcome:pb.f.outcome}};}};
 })();

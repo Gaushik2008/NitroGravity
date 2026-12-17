@@ -1,5 +1,15 @@
 # Round 3 Readiness Progress
 
+## Recovery checkpoint — 2026-12-17
+
+- Branch: `round3-readiness`, at `7cd65ef` before this recovery work; working tree already contained changes to source, generated HTML, E2E tests, package scripts, CI, security headers, and README. All were preserved.
+- Remote: `origin/round3-readiness` is configured at the local branch tip. `git fetch origin` could not resolve `github.com` in the sandbox, so current remote ancestry and CI status remain unverified. Local `main` points at `795e61e`; the development branch includes that commit plus `2fd233e` and `7cd65ef`.
+- Build: `npm run build` succeeded; generated `index.html` is 1,030 KB in this working tree. The historical 440 KB figure is stale.
+- Browser failure root cause: the isolated Chromium test initially executed zero cases because `serve` failed before binding: Node raised `ERR_SYSTEM_ERROR` from `uv_interface_addresses`. Playwright's JSON report showed `suites: []` and a webServer startup error. This was an environment process-start failure, not an invisible `#hero` selector. After running outside the restricted sandbox, the isolated Chromium browser-error test passed (1 passed, 0 failed, 0 skipped). Full desktop suite is in progress; its results will be recorded separately.
+- Architecture correction: `src/wsview.js` uses the project's software canvas renderer; historical notes claiming a WebGL Workshop are inaccurate. Three.js is used in the main launchpad/flight view.
+- Historical evidence: previous counts and sign-offs in existing Round 3 documents are not current verification. In particular, historical test totals, security claims, performance measurements, official compliance, and provider availability have not been revalidated in this recovery checkpoint.
+- Open blockers: GitHub fetch is blocked by sandbox DNS; no live AI provider request has been made; no production deployment or remote publication has occurred.
+
 ## Phase 0 — Baseline discovery and architecture audit
 
 - Status: Complete.

@@ -2,15 +2,19 @@ import { defineConfig, devices } from '@playwright/test';
 
 export default defineConfig({
   testDir: './tests/e2e',
-  fullyParallel: true,
+  fullyParallel: false,
   forbidOnly: !!process.env.CI,
-  retries: process.env.CI ? 2 : 0,
-  workers: process.env.CI ? 1 : undefined,
-  reporter: 'html',
+  retries: 0,
+  workers: 1,
+  timeout: 90000,
+  expect: { timeout: 10000 },
+  reporter: [['line'], ['html', { open: 'never' }]],
+  outputDir: '.artifacts/playwright',
   use: {
-    baseURL: 'http://localhost:3000',
-    trace: 'on-first-retry',
+    baseURL: 'http://127.0.0.1:43173',
+    trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
+    video: 'retain-on-failure',
   },
   projects: [
     {
@@ -27,9 +31,12 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: 'npx serve -s . -l 3000',
-    url: 'http://localhost:3000',
-    reuseExistingServer: !process.env.CI,
+    command: 'npm run serve:e2e',
+    cwd: '.',
+    url: 'http://127.0.0.1:43173/',
+    reuseExistingServer: false,
+    stdout: 'pipe',
+    stderr: 'pipe',
     timeout: 120000,
   },
 });

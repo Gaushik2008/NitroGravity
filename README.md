@@ -265,44 +265,37 @@ flowchart TB
 
 ## Build & run
 
-### Requirements
+### Requirements and local run
 
-- Node.js.
-- A modern browser.
-- Internet access for the externally hosted Three.js r128 dependency and optional provider integrations.
-
-### Run locally
+- Node.js 22 and npm.
+- A modern browser. Three.js r128 is bundled into the generated page, so the educational simulation and 3D views do not need a CDN connection.
+- Provider-backed AI and research need internet access and their optional server-side keys; the local solver does not.
 
 ```bash
 git clone https://github.com/Gaushik2008/NitroGravity.git
 cd NitroGravity
-node build.js
+npm ci
+npm run build
+npm run serve
 ```
 
-Open `index.html` in a browser. The committed `index.html` is generated output; after changing files under `src/`, rebuild it with `node build.js` (or `python3 build.py`).
+Open `http://127.0.0.1:3000`. The committed `index.html` is generated from `src/` and the pinned Three.js package by `build.js`; after changing source, run `npm run build`. The hero's **Try the 100 km demo** button starts a deterministic local example flight.
 
-### Run tests
+### Verification commands
 
-Run the relevant test scripts from the repository root:
+Run from the repository root. `test:unit`, `test:heavy`, `test:agent`, `test:lifecycle`, and `test:proxy` are deterministic Node/JSDOM or mocked-proxy checks; `test:e2e` launches real Chromium, mobile Chromium, and mobile WebKit browsers against the local app.
 
 ```bash
-node tests/engineering.js     # physics, constraints, competition ceiling (59 checks)
-node tests/engineering-ref.js # reference cases, mass conservation, report verdicts (also shown in the app under Validation)
-node tests/model-api.js       # /api/model validation, sanitising and rate limit, mocked upstream
-node tests/workshop.js        # workshop model, stability and mesh (70 checks)
-node tests/rocketimg.js       # reads a rocket drawing back into a design
-node tests/agent-core.js      # agent tools and kernel, no network
-node tests/agent-flow.js      # stage machine, launch gating, flight verification
-node tests/proxy-http.js      # both proxies against a mocked upstream
-node tests/user-material.js   # user-defined material validation and mapping
-node tests/sim-golden.js      # prints the three reference builds
-node tests/ui-e2e.js          # the real page in jsdom
-node tests/flight-lifecycle.js # flight lifecycle, debrief and agent panel in jsdom
+npm test                 # standard unit checks (JSDOM is not a real browser)
+npm run test:heavy       # Monte Carlo, trade, reliability, optimizer
+npm run test:agent       # agent core and flow; no provider calls
+npm run test:lifecycle   # JSDOM UI and flight lifecycle
+npm run test:proxy       # mocked HTTP provider proxies
+npm run test:e2e         # real-browser E2E; builds first and owns its server
+npm run test:release     # every required suite, including real browsers
 ```
 
-Both jsdom suites need `jsdom` (`npm i jsdom`) and a `node build.js` first. `SKIP_SLOW=1` skips the two real abort waits in the proxy test; `LIVE=1` also probes both providers with invalid credentials. Read each test's setup before interpreting a skip as a pass.
-
-If the jsdom suites fail with clicks that never reach any listener, check which jsdom is installed: the Debian-packaged jsdom 19 delivers an event to only the first listener on a target, which is reproducible with two plain `addEventListener('click')` calls and no application code. Installing the upstream package into `node_modules` fixes it; `jsdom` is therefore a local development install, not a committed dependency.
+`npm run test:release` is the complete release gate and stops on the first failed suite. The proxy tests use mocked providers by default; do not set `LIVE=1` unless live provider calls are explicitly intended.
 
 ### Last recorded verification
 

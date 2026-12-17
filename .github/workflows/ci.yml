@@ -90,12 +90,36 @@ jobs:
       - name: Run Agent flow tests
         run: node tests/agent-flow.js
 
+  integration-tests:
+    name: JSDOM Lifecycle & Proxy Integration
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build
+        run: npm run build
+
+      - name: Run JSDOM lifecycle tests
+        run: npm run test:lifecycle
+
+      - name: Run proxy integration tests
+        run: npm run test:proxy
+
   # Browser E2E tests require Playwright - run separately or on schedule
   browser-e2e:
     name: Browser E2E (Playwright)
     runs-on: ubuntu-latest
-    timeout-minutes: 20
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
 
@@ -109,22 +133,10 @@ jobs:
         run: npm ci
 
       - name: Install Playwright browsers
-        run: npx playwright install --with-deps chromium
-
-      - name: Build
-        run: node build.js
-
-      - name: Start preview server
-        run: npx serve -s . -l 3000 &
-        env:
-          PORT: 3000
-
-      - name: Wait for server
-        run: sleep 3 && curl -f http://localhost:3000/
+        run: npx playwright install --with-deps chromium webkit
 
       - name: Run Playwright tests
-        run: npx playwright test tests/e2e/
-        continue-on-error: true
+        run: npm run test:e2e
 
       - name: Upload Playwright report
         uses: actions/upload-artifact@v4

@@ -1,117 +1,102 @@
 import { test, expect } from '@playwright/test';
 
+async function openWorkshop(page, project) {
+  if (project.startsWith('mobile-')) {
+    await page.locator('#mnav').getByRole('navigation', { name: 'Primary' }).getByRole('button', { name: 'Workshop' }).click();
+  } else {
+    await page.getByRole('complementary', { name: 'Sidebar' }).getByRole('navigation', { name: 'Primary' }).getByRole('button', { name: '3D Workshop' }).click();
+  }
+  await expect(page.getByRole('region', { name: 'Rocket workshop' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Rocket workshop' }).locator('canvas[aria-label^="3D rocket bench"]')).toBeVisible();
+}
+
+async function addPart(page, kind) {
+  await page.locator('#wsAddKind').selectOption(kind);
+  await page.getByRole('button', { name: 'Add', exact: true }).click();
+}
+
 test.describe('3D Workshop', () => {
-  test.beforeEach(async ({ page }) => {
-    // Use mobile viewport so #mnav is visible
-    await page.setViewportSize({ width: 375, height: 667 });
-    await page.goto('/');
-    await page.waitForLoadState('domcontentloaded');
-    // Navigate to workshop via mobile nav
-    await page.waitForSelector('#mnav', { state: 'visible', timeout: 10000 });
-    await page.click('#mnav [data-view="workshop"]');
-    await page.waitForSelector('#ws-canvas', { state: 'visible', timeout: 15000 });
+  test.beforeEach(async ({ page }, testInfo) => {
+    const response = await page.goto('/', { waitUntil: 'domcontentloaded' });
+    expect(response?.status()).toBe(200);
+    await expect.poll(() => page.evaluate(() => window.NG_READY?.initialized)).toBe(true);
+    await openWorkshop(page, testInfo.project.name);
   });
 
-  test('canvas renders rocket model', async ({ page }) => {
-    const canvas = page.locator('#ws-canvas');
-    await expect(canvas).toBeVisible();
-
-    // Canvas should have content (not blank)
-    const hasContent = await page.evaluate(() => {
-      const c = document.getElementById('ws-canvas');
-      const ctx = c.getContext('2d');
-      const data = ctx.getImageData(0, 0, c.width, c.height).data;
-      // Check if any pixel is non-transparent
-      for (let i = 3; i < data.length; i += 4) {
-        if (data[i] > 0) return true;
+  test('canvas initializes at a visible size and draws the rocket scene', async ({ page }) => {
+    const canvas = page.locator('#wsCv');
+    const scene = await canvas.evaluate(el => {
+      const context = el.getContext('2d');
+      const { width, height } = el;
+      const pixels = context.getImageData(0, 0, width, height).data;
+      let colored = 0;
+      for (let i = 0; i < pixels.length; i += 4) {
+        if (pixels[i] !== pixels[i + 1] || pixels[i + 1] !== pixels[i + 2]) colored++;
       }
-      return false;
+      return { width, height, colored, image: el.toDataURL() };
     });
-    expect(hasContent).toBe(true);
+    expect(scene.width).toBeGreaterThan(0);
+    expect(scene.height).toBeGreaterThan(0);
+    expect(scene.colored).toBeGreaterThan(100);
+    expect(scene.image.length).toBeGreaterThan(1000);
   });
 
-  test('part palette adds parts to rocket', async ({ page }) => {
-    // Click a part in the palette
-    await page.click('[data-part="booster-side"]');
-    await page.waitForTimeout(500);
-
-    // Rocket should update
-    const parts = await page.evaluate(() => window.__ws?.state?.rocket?.parts?.length || 0);
-    expect(parts).toBeGreaterThan(0);
+  test('part palette changes the visible rocket scene', async ({ page }) => {
+    const canvas = page.locator('#wsCv');
+    const before = await canvas.evaluate(el => el.toDataURL());
+    await addPart(page, 'engine');
+    await expect(page.locator('#wsList')).toContainText('Engine');
+    await expect.poll(() => canvas.evaluate(el => el.toDataURL())).not.toBe(before);
   });
 
-  test('material selector changes appearance', async ({ page }) => {
-    await page.selectOption('#ws-material', 'ti-standard');
-    await page.waitForTimeout(500);
-
-    const material = await page.evaluate(() => window.__ws?.state?.rocket?.material);
-    expect(material).toBe('ti-standard');
+  test('material selector changes a part and its rendered appearance', async ({ page }) => {
+    await addPart(page, 'tank');
+    const canvas = page.locator('#wsCv');
+    const before = await canvas.evaluate(el => el.toDataURL());
+    const material = page.locator('#wsInsp select[data-f="mat"]');
+    await material.selectOption('titanium');
+    await expect(material).toHaveValue('titanium');
+    await expect.poll(() => canvas.evaluate(el => el.toDataURL())).not.toBe(before);
   });
 
-  test('undo/redo works', async ({ page }) => {
-    // Add a part
-    await page.click('[data-part="booster-side"]');
-    await page.waitForTimeout(300);
-
-    // Undo
-    await page.click('#ws-undo');
-    await page.waitForTimeout(300);
-
-    const partsAfterUndo = await page.evaluate(() => window.__ws?.state?.rocket?.parts?.length || 0);
-    expect(partsAfterUndo).toBe(0);
-
-    // Redo
-    await page.click('#ws-redo');
-    await page.waitForTimeout(300);
-
-    const partsAfterRedo = await page.evaluate(() => window.__ws?.state?.rocket?.parts?.length || 0);
-    expect(partsAfterRedo).toBe(1);
+  test('undo and redo restore the actual initial and edited part lists', async ({ page }) => {
+    const parts = page.locator('#wsList');
+    const initial = await parts.innerText();
+    await addPart(page, 'payload');
+    const edited = await parts.innerText();
+    expect(edited).not.toBe(initial);
+    await page.getByRole('button', { name: 'Undo' }).click();
+    await expect(parts).toHaveText(initial);
+    await page.getByRole('button', { name: 'Redo' }).click();
+    await expect(parts).toHaveText(edited);
   });
 
-  test('fly button transitions to flight view', async ({ page }) => {
-    // Build a simple rocket
-    await page.click('[data-part="camera"]');
-    await page.click('[data-part="solar-wing"]');
-    await page.click('[data-part="booster-side"]');
-    await page.waitForTimeout(500);
-
-    // Click fly
-    await page.click('#ws-fly');
-
-    // Should transition to build view (flight is part of build)
-    await page.waitForSelector('#gl', { state: 'visible', timeout: 5000 });
-    await expect(page.locator('#launch')).toBeVisible();
+  test('launch test shows playback events and an educational debrief', async ({ page }) => {
+    await page.getByRole('button', { name: 'Launch test' }).click();
+    await expect(page.locator('#wsFly')).toBeVisible();
+    await expect(page.locator('#wsLog')).toContainText('Ignition');
+    const debrief = page.locator('#wsDeb');
+    await expect(debrief).toBeVisible({ timeout: 60000 });
+    await expect(debrief).toContainText('Apogee');
+    await expect(debrief).toContainText(/does not establish orbital insertion|More delta-v|simplified/);
+    await debrief.getByRole('button', { name: 'Back to the bench' }).click();
+    await expect(page.locator('#wsFly')).toBeHidden();
   });
 
-  test('save/load preserves design via localStorage', async ({ page }) => {
-    await page.click('[data-part="booster-side"]');
-    await page.waitForTimeout(300);
-
-    // Save
-    await page.click('#ws-save');
-    await page.waitForTimeout(300);
-
-    // Reload page
-    await page.reload();
-    await page.click('#hero');
-    await page.click('[data-view="workshop"]');
-    await page.waitForSelector('#ws-canvas', { state: 'visible', timeout: 10000 });
-
-    // Design should persist via localStorage
-    const parts = await page.evaluate(() => window.__ws?.state?.rocket?.parts?.length || 0);
-    expect(parts).toBe(1);
+  test('design autosaves and restores through a real page reload', async ({ page }, testInfo) => {
+    await addPart(page, 'payload');
+    const saved = await page.locator('#wsList').innerText();
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await expect.poll(() => page.evaluate(() => window.NG_READY?.initialized)).toBe(true);
+    await openWorkshop(page, testInfo.project.name);
+    await expect(page.locator('#wsList')).toHaveText(saved);
   });
 
-  test('validation shows warnings for invalid designs', async ({ page }) => {
-    // Create invalid design (no engines)
-    await page.click('[data-part="camera"]');
-    await page.click('[data-part="solar-wing"]');
-    await page.waitForTimeout(300);
-
-    await page.click('#ws-validate');
-
-    // Should show validation dialog with warnings
-    await expect(page.locator('#ws-validation')).toBeVisible();
-    await expect(page.locator('#ws-validation')).toContainText('TWR');
+  test('blank sheet exposes actionable engineering checks', async ({ page }) => {
+    await page.locator('#wsTpl').selectOption('blank');
+    await page.getByRole('button', { name: 'Load' }).click();
+    await expect(page.locator('#wsChecks')).toContainText('Add a payload');
+    await expect(page.locator('#wsChecks')).toContainText('Add an engine');
+    await expect(page.getByRole('button', { name: 'Launch test' })).toBeDisabled();
   });
 });

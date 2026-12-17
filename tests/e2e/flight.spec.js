@@ -1,85 +1,79 @@
 import { test, expect } from '@playwright/test';
 
-test.describe.configure({ retries: 1, workers: 1 });
 test.describe('Flight Simulation E2E', () => {
-  test.beforeEach(async ({ page }) => {
-    // Use mobile viewport so #mnav (with Setup button) is visible
-    await page.setViewportSize({ width: 375, height: 667 });
-    await page.goto('/', { waitUntil: 'domcontentloaded', timeout: 30000 });
-    // Click Setup button to open mission setup panel
-    await page.waitForSelector('[data-pk="open"]', { state: 'visible', timeout: 15000 });
-    await page.click('[data-pk="open"]');
-    // Complete mission setup wizard (4 steps: Mission, Limits, Materials, Plan)
-    await page.waitForSelector('#pkNext', { state: 'visible', timeout: 10000 });
-    for (let i = 0; i < 4; i++) {
-      await page.click('#pkNext');
-      await page.waitForTimeout(500); // allow renderPeek to complete
-    }
-    // Now in build view - wait for tabs and catalog
-    await page.waitForSelector('#tabs', { state: 'visible', timeout: 15000 });
-    await page.click('[data-tab="propulsion"]');
-    await page.waitForSelector('#catalog', { state: 'visible', timeout: 10000 });
+  test.beforeEach(async ({ page }, testInfo) => {
+    const response = await page.goto('/', { waitUntil: 'domcontentloaded' });
+    expect(response?.status()).toBe(200);
+    await expect.poll(() => page.evaluate(() => window.NG_READY?.initialized)).toBe(true);
+    const nav = testInfo.project.name.startsWith('mobile-')
+      ? page.locator('#mnav').getByRole('navigation', { name: 'Primary' })
+      : page.getByRole('complementary', { name: 'Sidebar' }).getByRole('navigation', { name: 'Primary' });
+    await nav.getByRole('button', { name: testInfo.project.name.startsWith('mobile-') ? 'Build' : 'Build & launch' }).click();
+    await expect(page.locator('#tabs')).toBeVisible();
+    await expect(page.locator('#launch')).toBeEnabled();
   });
 
-  async function addValidDesign(page) {
-    // Add parts from correct tabs (camera is fixed, al-standard is default material)
-    await page.click('[data-tab="power"]');
-    await page.click('[data-add="solar-wing"]');
-    await page.click('[data-tab="propulsion"]');
-    await page.click('[data-add="booster-side"]');
-  }
-
-  test('launch button is enabled for valid design', async ({ page }) => {
-    await addValidDesign(page);
-
+  test('launch is enabled for a valid design', async ({ page }) => {
     await expect(page.locator('#launch')).toBeVisible();
-    await expect(page.locator('#launch')).not.toBeDisabled();
+    await expect(page.locator('#launch')).toBeEnabled();
   });
 
-  test('gauges and telemetry panel are present', async ({ page }) => {
-    await addValidDesign(page);
-
-    await expect(page.locator('#gauges')).toBeVisible();
-    // #tele is hidden in build mode, shown during countdown/flight
-    await expect(page.locator('#tele')).toBeAttached();
+  test('gauges and live telemetry appear when launch starts', async ({ page }) => {
+    await expect(page.getByRole('heading', { name: 'Pre-flight gauges' })).toBeVisible();
+    await page.getByRole('button', { name: 'Launch', exact: true }).click();
+    await expect(page.locator('#tele')).toBeVisible();
+    await expect(page.locator('#tele')).toContainText('Altitude');
+    await expect(page.locator('#tele')).toContainText('Velocity');
   });
 
-  test('pitch program selector changes trajectory type', async ({ page }) => {
-    await addValidDesign(page);
-
-    await page.selectOption('#pitchSel', 'vertical');
+  test('pitch profile selector updates the selected profile', async ({ page }) => {
+    await page.locator('#pitchSel').selectOption('vertical');
     await expect(page.locator('#pitchSel')).toHaveValue('vertical');
-
-    await page.selectOption('#pitchSel', 'gentle');
+    await page.locator('#pitchSel').selectOption('gentle');
     await expect(page.locator('#pitchSel')).toHaveValue('gentle');
   });
 
-  test('speed control UI is present', async ({ page }) => {
-    await addValidDesign(page);
-
-    // #speedRow is hidden in build mode, shown during countdown/flight
-    await expect(page.locator('#speedRow')).toBeAttached();
+  test('playback speed controls are available after launch starts', async ({ page }) => {
+    await page.getByRole('button', { name: 'Launch', exact: true }).click();
+    const controls = page.locator('#speedRow');
+    await expect(controls).toBeVisible();
+    await controls.getByRole('button', { name: /60×/ }).click();
+    await expect(controls.getByRole('button', { name: /60×/ })).toHaveAttribute('aria-pressed', 'true');
   });
 
-  test('pause button exists and toggles during flight', async ({ page }) => {
-    await addValidDesign(page);
+  test('pause and resume report their state during countdown', async ({ page }) => {
+    await page.getByRole('button', { name: 'Launch', exact: true }).click();
+    const pause = page.locator('#speedRow [data-pause]');
+    await expect(pause).toBeVisible();
+    await pause.click();
+    await expect(pause).toHaveAttribute('aria-pressed', 'true');
+    await expect(pause).toHaveText('Resume');
+    await pause.click();
+    await expect(pause).toHaveAttribute('aria-pressed', 'false');
+    await expect(pause).toHaveText('Pause');
+  });
 
-    // Set speed to 60x for faster test
-    await page.selectOption('#speedRow select', '60');
-    await page.click('#launch');
+  test('completed flight offers an educational debrief and returns to the build', async ({ page }) => {
+    await page.getByRole('button', { name: 'Launch', exact: true }).click();
+    await page.locator('#speedRow').getByRole('button', { name: /60×/ }).click();
+    const debrief = page.locator('#deb');
+    await expect(debrief).toBeVisible({ timeout: 60000 });
+    await expect(debrief).toContainText('Model assumptions');
+    await expect(debrief).toContainText('Mission timeline');
+    await debrief.getByRole('button', { name: /Rebuild|Edit design/i }).click();
+    await expect(page.locator('#launch')).toBeVisible();
+  });
 
-    // Wait for simulation to start
-    await page.waitForTimeout(500);
-
-    // Pause button should exist in HUD
-    await expect(page.locator('[data-pause]')).toBeVisible();
-
-    // Click pause
-    await page.click('[data-pause]');
-    await expect(page.locator('[data-pause]')).toHaveAttribute('aria-pressed', 'true');
-
-    // Click resume
-    await page.click('[data-pause]');
-    await expect(page.locator('[data-pause]')).toHaveAttribute('aria-pressed', 'false');
+  test('reset restores the documented starter build', async ({ page }) => {
+    const specs = page.locator('#rocket-specs');
+    const initialSpecs = await specs.innerText();
+    const catalog = page.getByRole('region', { name: 'Parts catalog' });
+    await catalog.getByRole('tab', { name: 'Power' }).click();
+    const addRtg = catalog.getByRole('tabpanel', { name: 'Power' }).getByRole('button', { name: 'Add RTG' });
+    await addRtg.focus();
+    await page.keyboard.press('Enter');
+    await expect(specs).not.toHaveText(initialSpecs);
+    await page.getByRole('button', { name: 'Reset' }).click();
+    await expect(specs).toHaveText(initialSpecs);
   });
 });
