@@ -193,33 +193,5 @@ jobs:
             if (elapsed > 5000) { console.error('FAIL: exceeds 5s budget'); process.exit(1); }
           "
 
-  deploy-preview:
-    name: Deploy Preview
-    needs: [lint-and-unit, simulation-heavy, agent-tests, performance-budget]
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Setup Node
-        uses: actions/setup-node@v4
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-          cache: 'npm'
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Install Vercel CLI
-        run: npm i -g vercel@latest
-
-      - name: Build
-        run: node build.js
-
-      - name: Deploy to Vercel Preview
-        run: vercel --token=${{ secrets.VERCEL_TOKEN }} --scope=${{ secrets.VERCEL_ORG_ID }} --prod=false
-        env:
-          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
-          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+  # Preview deployments and their commit checks are managed by the connected
+  # Vercel GitHub integrations. Do not run a second deployment via the CI CLI.
