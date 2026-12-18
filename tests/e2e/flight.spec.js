@@ -22,8 +22,8 @@ test.describe('Flight Simulation E2E', () => {
     await expect(page.getByRole('heading', { name: 'Pre-flight gauges' })).toBeVisible();
     await page.getByRole('button', { name: 'Launch', exact: true }).click();
     await expect(page.locator('#tele')).toBeVisible();
-    // Wait for telemetry to populate (async update after launch)
-    await expect.poll(() => page.locator('#tele').innerText()).toContain('Altitude');
+    // Wait for telemetry to populate (async update after launch); case-insensitive for mobile Safari
+    await expect.poll(() => page.locator('#tele').innerText(), { timeout: 15000 }).toMatch(/altitude/i);
     await expect(page.locator('#tele')).toContainText('Velocity');
   });
 

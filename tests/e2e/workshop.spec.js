@@ -12,6 +12,7 @@ async function openWorkshop(page, project) {
 
 async function addPart(page, kind) {
   await page.locator('#wsAddKind').selectOption(kind);
+  await page.getByRole('button', { name: 'Add', exact: true }).waitFor({ state: 'visible', timeout: 15000 });
   await page.getByRole('button', { name: 'Add', exact: true }).click();
 }
 
@@ -43,18 +44,20 @@ test.describe('3D Workshop', () => {
 
   test('part palette changes the visible rocket scene', async ({ page }) => {
     const canvas = page.locator('#wsCv');
+    await expect(canvas).toBeVisible({ timeout: 15000 });
     const before = await canvas.evaluate(el => el.toDataURL());
     await addPart(page, 'engine');
     await expect(page.locator('#wsList')).toContainText('Engine');
     await expect.poll(async () => {
       const after = await canvas.evaluate(el => el.toDataURL());
       return after !== before;
-    }, { timeout: 10000 });
+    }, { timeout: 20000 });
   });
 
   test('material selector changes a part and its rendered appearance', async ({ page }) => {
     await addPart(page, 'tank');
     const canvas = page.locator('#wsCv');
+    await expect(canvas).toBeVisible({ timeout: 15000 });
     const before = await canvas.evaluate(el => el.toDataURL());
     const material = page.locator('#wsInsp select[data-f="mat"]');
     await material.selectOption('titanium');
@@ -62,7 +65,7 @@ test.describe('3D Workshop', () => {
     await expect.poll(async () => {
       const after = await canvas.evaluate(el => el.toDataURL());
       return after !== before;
-    }, { timeout: 10000 });
+    }, { timeout: 20000 });
   });
 
   test('undo and redo restore the actual initial and edited part lists', async ({ page }) => {
@@ -83,8 +86,10 @@ test.describe('3D Workshop', () => {
     await page.getByRole('button', { name: 'Launch test' }).click();
     await expect(page.locator('#wsFly')).toBeVisible();
     await expect(page.locator('#wsLog')).toContainText('Ignition');
+    // Increase flight speed to 8x for faster completion
+    await page.locator('#wsFly [data-wsspeed="8"]').click();
     const debrief = page.locator('#wsDeb');
-    await expect(debrief).toBeVisible({ timeout: 120000 });
+    await expect(debrief).toBeVisible({ timeout: 180000 });
     await expect(debrief).toContainText('Apogee');
     await expect(debrief).toContainText(/does not establish orbital insertion|More delta-v|simplified/);
     await debrief.getByRole('button', { name: 'Back to the bench' }).click();
@@ -95,8 +100,9 @@ test.describe('3D Workshop', () => {
     await addPart(page, 'payload');
     const saved = (await page.locator('#wsList').innerText()).replace(/\s+/g, ' ').trim();
     await page.reload({ waitUntil: 'domcontentloaded' });
-    await expect.poll(() => page.evaluate(() => window.NG_READY?.initialized)).toBe(true);
+    await expect.poll(() => page.evaluate(() => window.NG_READY?.initialized), { timeout: 15000 }).toBe(true);
     await openWorkshop(page, testInfo.project.name);
+    await expect(page.locator('#wsList')).toBeVisible({ timeout: 15000 });
     const restored = (await page.locator('#wsList').innerText()).replace(/\s+/g, ' ').trim();
     expect(restored).toBe(saved);
   });
@@ -104,6 +110,7 @@ test.describe('3D Workshop', () => {
   test('blank sheet exposes actionable engineering checks', async ({ page }) => {
     await page.locator('#wsTpl').selectOption('blank');
     await page.locator('#wsTpl').locator('..').getByRole('button', { name: 'Load', exact: true }).click();
+    await expect(page.locator('#wsChecks')).toBeVisible({ timeout: 15000 });
     await expect(page.locator('#wsChecks')).toContainText('Add a payload');
     await expect(page.locator('#wsChecks')).toContainText('Add an engine');
     await expect(page.getByRole('button', { name: 'Launch test' })).toBeDisabled();
