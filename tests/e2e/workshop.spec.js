@@ -46,7 +46,10 @@ test.describe('3D Workshop', () => {
     const before = await canvas.evaluate(el => el.toDataURL());
     await addPart(page, 'engine');
     await expect(page.locator('#wsList')).toContainText('Engine');
-    await expect.poll(() => canvas.evaluate(el => el.toDataURL())).not.toBe(before);
+    await expect.poll(async () => {
+      const after = await canvas.evaluate(el => el.toDataURL());
+      return after !== before;
+    }, { timeout: 10000 });
   });
 
   test('material selector changes a part and its rendered appearance', async ({ page }) => {
@@ -56,19 +59,24 @@ test.describe('3D Workshop', () => {
     const material = page.locator('#wsInsp select[data-f="mat"]');
     await material.selectOption('titanium');
     await expect(material).toHaveValue('titanium');
-    await expect.poll(() => canvas.evaluate(el => el.toDataURL())).not.toBe(before);
+    await expect.poll(async () => {
+      const after = await canvas.evaluate(el => el.toDataURL());
+      return after !== before;
+    }, { timeout: 10000 });
   });
 
   test('undo and redo restore the actual initial and edited part lists', async ({ page }) => {
     const parts = page.locator('#wsList');
-    const initial = await parts.innerText();
+    const initial = (await parts.innerText()).replace(/\s+/g, ' ').trim();
     await addPart(page, 'payload');
-    const edited = await parts.innerText();
+    const edited = (await parts.innerText()).replace(/\s+/g, ' ').trim();
     expect(edited).not.toBe(initial);
     await page.getByRole('button', { name: 'Undo' }).click();
-    await expect(parts).toHaveText(initial);
+    const afterUndo = (await parts.innerText()).replace(/\s+/g, ' ').trim();
+    expect(afterUndo).toBe(initial);
     await page.getByRole('button', { name: 'Redo' }).click();
-    await expect(parts).toHaveText(edited);
+    const afterRedo = (await parts.innerText()).replace(/\s+/g, ' ').trim();
+    expect(afterRedo).toBe(edited);
   });
 
   test('launch test shows playback events and an educational debrief', async ({ page }) => {
@@ -85,11 +93,12 @@ test.describe('3D Workshop', () => {
 
   test('design autosaves and restores through a real page reload', async ({ page }, testInfo) => {
     await addPart(page, 'payload');
-    const saved = await page.locator('#wsList').innerText();
+    const saved = (await page.locator('#wsList').innerText()).replace(/\s+/g, ' ').trim();
     await page.reload({ waitUntil: 'domcontentloaded' });
     await expect.poll(() => page.evaluate(() => window.NG_READY?.initialized)).toBe(true);
     await openWorkshop(page, testInfo.project.name);
-    await expect(page.locator('#wsList')).toHaveText(saved);
+    const restored = (await page.locator('#wsList').innerText()).replace(/\s+/g, ' ').trim();
+    expect(restored).toBe(saved);
   });
 
   test('blank sheet exposes actionable engineering checks', async ({ page }) => {

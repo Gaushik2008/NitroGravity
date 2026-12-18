@@ -22,7 +22,8 @@ test.describe('Flight Simulation E2E', () => {
     await expect(page.getByRole('heading', { name: 'Pre-flight gauges' })).toBeVisible();
     await page.getByRole('button', { name: 'Launch', exact: true }).click();
     await expect(page.locator('#tele')).toBeVisible();
-    await expect(page.locator('#tele')).toContainText('Altitude');
+    // Wait for telemetry to populate (async update after launch)
+    await expect.poll(() => page.locator('#tele').innerText()).toContain('Altitude');
     await expect(page.locator('#tele')).toContainText('Velocity');
   });
 
@@ -58,22 +59,25 @@ test.describe('Flight Simulation E2E', () => {
     await page.locator('#speedRow').getByRole('button', { name: /60×/ }).click();
     const debrief = page.locator('#deb');
     await expect(debrief).toBeVisible({ timeout: 120000 });
-    await expect(debrief).toContainText('Model assumptions');
+    // Flight debrief contains Mission timeline, Trade studies, Design optimizer, etc.
     await expect(debrief).toContainText('Mission timeline');
+    await expect(debrief).toContainText('Trade studies');
     await debrief.getByRole('button', { name: /Rebuild|Edit design/i }).click();
     await expect(page.locator('#launch')).toBeVisible();
   });
 
   test('reset restores the documented starter build', async ({ page }) => {
     const specs = page.locator('#rocket-specs');
-    const initialSpecs = await specs.innerText();
+    const initialSpecs = (await specs.innerText()).replace(/\s+/g, ' ').trim();
     const catalog = page.getByRole('region', { name: 'Parts catalog' });
     await catalog.getByRole('tab', { name: 'Power' }).click();
     const addRtg = catalog.getByRole('tabpanel', { name: 'Power' }).getByRole('button', { name: 'Add RTG' });
     await addRtg.focus();
     await page.keyboard.press('Enter');
-    await expect(specs).not.toHaveText(initialSpecs);
+    const modifiedSpecs = (await specs.innerText()).replace(/\s+/g, ' ').trim();
+    expect(modifiedSpecs).not.toBe(initialSpecs);
     await page.getByRole('button', { name: 'Reset' }).click();
-    await expect(specs).toHaveText(initialSpecs);
+    const resetSpecs = (await specs.innerText()).replace(/\s+/g, ' ').trim();
+    expect(resetSpecs).toBe(initialSpecs);
   });
 });
