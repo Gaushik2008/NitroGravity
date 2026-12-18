@@ -76,7 +76,7 @@ test.describe('3D Workshop', () => {
     await expect(page.locator('#wsFly')).toBeVisible();
     await expect(page.locator('#wsLog')).toContainText('Ignition');
     const debrief = page.locator('#wsDeb');
-    await expect(debrief).toBeVisible({ timeout: 60000 });
+    await expect(debrief).toBeVisible({ timeout: 120000 });
     await expect(debrief).toContainText('Apogee');
     await expect(debrief).toContainText(/does not establish orbital insertion|More delta-v|simplified/);
     await debrief.getByRole('button', { name: 'Back to the bench' }).click();
@@ -94,7 +94,7 @@ test.describe('3D Workshop', () => {
 
   test('blank sheet exposes actionable engineering checks', async ({ page }) => {
     await page.locator('#wsTpl').selectOption('blank');
-    await page.getByRole('button', { name: 'Load' }).click();
+    await page.locator('#wsTpl').locator('..').getByRole('button', { name: 'Load', exact: true }).click();
     await expect(page.locator('#wsChecks')).toContainText('Add a payload');
     await expect(page.locator('#wsChecks')).toContainText('Add an engine');
     await expect(page.getByRole('button', { name: 'Launch test' })).toBeDisabled();

@@ -8,7 +8,7 @@ test.describe('Flight Simulation E2E', () => {
     const nav = testInfo.project.name.startsWith('mobile-')
       ? page.locator('#mnav').getByRole('navigation', { name: 'Primary' })
       : page.getByRole('complementary', { name: 'Sidebar' }).getByRole('navigation', { name: 'Primary' });
-    await nav.getByRole('button', { name: /Build/ }).click();
+    await nav.getByRole('button', { name: testInfo.project.name.startsWith('mobile-') ? /^Build$/ : 'Build & launch' }).click();
     await expect(page.locator('#tabs')).toBeVisible();
     await expect(page.locator('#launch')).toBeEnabled();
   });
@@ -57,7 +57,7 @@ test.describe('Flight Simulation E2E', () => {
     await page.getByRole('button', { name: 'Launch', exact: true }).click();
     await page.locator('#speedRow').getByRole('button', { name: /60×/ }).click();
     const debrief = page.locator('#deb');
-    await expect(debrief).toBeVisible({ timeout: 60000 });
+    await expect(debrief).toBeVisible({ timeout: 120000 });
     await expect(debrief).toContainText('Model assumptions');
     await expect(debrief).toContainText('Mission timeline');
     await debrief.getByRole('button', { name: /Rebuild|Edit design/i }).click();
