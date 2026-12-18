@@ -8,7 +8,7 @@ test.describe('Flight Simulation E2E', () => {
     const nav = testInfo.project.name.startsWith('mobile-')
       ? page.locator('#mnav').getByRole('navigation', { name: 'Primary' })
       : page.getByRole('complementary', { name: 'Sidebar' }).getByRole('navigation', { name: 'Primary' });
-    await nav.getByRole('button', { name: testInfo.project.name.startsWith('mobile-') ? 'Build' : 'Build & launch' }).click();
+    await nav.getByRole('button', { name: /Build/ }).click();
     await expect(page.locator('#tabs')).toBeVisible();
     await expect(page.locator('#launch')).toBeEnabled();
   });
