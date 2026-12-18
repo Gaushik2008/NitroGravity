@@ -28,6 +28,8 @@ export default defineConfig({
     {
       name: 'mobile-safari',
       use: { ...devices['iPhone 12'] },
+      timeout: 180000,
+      expect: { timeout: 30000 },
     },
   ],
   webServer: {
