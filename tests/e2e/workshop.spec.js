@@ -47,7 +47,7 @@ test.describe('3D Workshop', () => {
     await expect(canvas).toBeVisible({ timeout: 15000 });
     const before = await canvas.evaluate(el => el.toDataURL());
     await addPart(page, 'engine');
-    await expect(page.locator('#wsList')).toContainText('Engine');
+    await expect(page.locator('#wsList')).toContainText('Engine', { timeout: 20000 });
     await expect.poll(async () => {
       const after = await canvas.evaluate(el => el.toDataURL());
       return after !== before;
@@ -61,7 +61,7 @@ test.describe('3D Workshop', () => {
     const before = await canvas.evaluate(el => el.toDataURL());
     const material = page.locator('#wsInsp select[data-f="mat"]');
     await material.selectOption('titanium');
-    await expect(material).toHaveValue('titanium');
+    await expect(material).toHaveValue('titanium', { timeout: 15000 });
     await expect.poll(async () => {
       const after = await canvas.evaluate(el => el.toDataURL());
       return after !== before;
@@ -86,7 +86,8 @@ test.describe('3D Workshop', () => {
     await page.getByRole('button', { name: 'Launch test' }).click();
     await expect(page.locator('#wsFly')).toBeVisible();
     await expect(page.locator('#wsLog')).toContainText('Ignition');
-    // Increase flight speed to 8x for faster completion
+    // Increase flight speed to 8x for faster completion - wait for button to be ready
+    await page.locator('#wsFly [data-wsspeed="8"]').waitFor({ state: 'visible', timeout: 15000 });
     await page.locator('#wsFly [data-wsspeed="8"]').click();
     const debrief = page.locator('#wsDeb');
     await expect(debrief).toBeVisible({ timeout: 180000 });

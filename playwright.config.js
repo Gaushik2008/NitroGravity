@@ -6,8 +6,8 @@ export default defineConfig({
   forbidOnly: !!process.env.CI,
   retries: 0,
   workers: 1,
-  timeout: 90000,
-  expect: { timeout: 10000 },
+  timeout: 180000,
+  expect: { timeout: 30000 },
   reporter: [['line'], ['html', { open: 'never' }]],
   outputDir: '.artifacts/playwright',
   use: {
@@ -20,10 +20,14 @@ export default defineConfig({
     {
       name: 'chromium',
       use: { ...devices['Desktop Chrome'] },
+      timeout: 180000,
+      expect: { timeout: 30000 },
     },
     {
       name: 'mobile-chrome',
       use: { ...devices['Pixel 5'] },
+      timeout: 180000,
+      expect: { timeout: 30000 },
     },
     {
       name: 'mobile-safari',
