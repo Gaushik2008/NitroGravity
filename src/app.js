@@ -470,7 +470,7 @@ function launch(){
  flightLog.hiddenAt=null;flightLog.resumedAt=null;flightLog.outcome=null;
  debris.forEach(d=>scene&&scene.remove(d.g));debris.length=0;rebuildRocket();coreDone=false;fairDone=false;deployT=-1;if(rk&&rk.parts['solar-wing'])rk.parts['solar-wing'].forEach(w=>{w.visible=false;});
  mode='countdown';cdT=5.2;setLocked(true);$('#launch').hidden=true;$('#log').innerHTML='';
- $('#tele').hidden=false;$('#speedRow').hidden=false;renderSpeed();$('#hint').textContent='Drag to track flight · Scroll to zoom';setStatus('Countdown');
+ $('#tele').hidden=false;updHUD();$('#speedRow').hidden=false;renderSpeed();$('#hint').textContent='Drag to track flight · Scroll to zoom';setStatus('Countdown');
  cam.dist=17;cam.pol=1.3;announce('Launch sequence started');startRumble();
 }
 function renderSpeed(){$('#speedRow').innerHTML=[1,6,20,60].map(s=>'<button class="btn" data-speed="'+s+'" aria-pressed="'+(speed===s)+'" style="min-height:32px;padding:5px 10px'+(speed===s?';border-color:var(--thrust)':'')+'">'+s+'× '+(s===1?'real time':'')+'</button>').join('')+'<button class="btn" data-pause="1" aria-pressed="'+paused+'" style="min-height:32px;padding:5px 10px">'+(paused?'Resume':'Pause')+'</button>';}
@@ -846,7 +846,7 @@ function advance(now,src){
  const simMs=performance.now()-t;
  flightLog.simMs=flightLog.simMs?flightLog.simMs*.9+simMs*.1:simMs;
  if(document.hidden)flightLog.hiddenFrames++;
- else if(R){
+ else if(R&&view!=='workshop'){
   t=performance.now();
   try{frame3D(dt);flightLog.drawn++;}catch(err){console.error(err);}
   const d=performance.now()-t;

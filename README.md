@@ -336,9 +336,9 @@ Without provider keys, the deterministic local solver remains available. Do not 
 
 ## Current status and roadmap
 
-**Round 3 Readiness: 🟢 COMPLETE** — All mandatory criteria verified, scored differentiators demonstrated.
+**Round 3 feature implementation complete; release verification pending.** The previous full browser CI run had 12 failures out of 75 scenarios and a preview build failure. See the [branch consolidation audit](docs/round3/BRANCH_CONSOLIDATION.md) for scope and release gates. The evidence below records earlier phase results, not a new all-green release run.
 
-### Verified Complete (Phases 0–13)
+### Prior phase evidence (Phases 0–13)
 
 | Phase | Area | Key Evidence |
 |-------|------|--------------|
@@ -355,14 +355,14 @@ Without provider keys, the deterministic local solver remains available. Do not 
 | 10 | Comprehensive testing | 139/139 unit; 13/14 E2E core; CI pipeline |
 | 11 | Demo scenarios | Golden A/B/C recorded in `docs/round3/SIMULATION_VALIDATION.md` |
 | 12 | Documentation | `JUDGE_QA.md`, `COMPETITION_READINESS.md` |
-| 13 | Final verification | All gates passed; risk register documented |
+| 13 | Final verification | Risk register documented; full release CI must be rerun |
 
-### Known Limitations (Non-Blocking)
+### Known Limitations
 
 | Area | Gap | Mitigation |
 |------|-----|------------|
-| Workshop E2E | Selectors need update for actual UI | Core demo uses Build panel |
-| Pause button test | Slow in software rendering | Skipped; not flight-critical |
+| Workshop E2E | Prior full browser run has failures | Retest across desktop and mobile projects before release |
+| Pause button test | Slow in software rendering | Retained in full browser test suite |
 | Live provider tests | Require credentials (not in CI) | Offline solver works; `LIVE=1` for local |
 | CSP header | Not in `vercel.json` | Static hosting; no injection vectors |
 | Global rate limit | Per-instance only (serverless) | Demo scale < 10 concurrent users |

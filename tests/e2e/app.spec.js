@@ -121,7 +121,7 @@ test.describe('NitroGravity App', () => {
     const firstFailure = dialog.getByRole('row', { name: /Injected first-failure scroll check/ });
     // Wait for dialog to scroll to first failure (mobile Safari may not auto-scroll immediately)
     await expect.poll(() => dialog.locator('.val-box').evaluate(el => el.scrollTop), { timeout: 15000 }).toBeGreaterThan(0);
-    await expect.poll(() => firstFailure.isInViewport(), { timeout: 15000 }).toBe(true);
+    await expect(firstFailure).toBeInViewport({ timeout: 15000 });
   });
 
   test('keyboard navigation moves focus with a visible indicator', async ({ page }) => {
