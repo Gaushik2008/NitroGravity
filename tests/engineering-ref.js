@@ -40,7 +40,7 @@ chk('net power refuses negative generation',S.netPower(-1,1)===null);
 // Mission report must never turn a failed or unflown mission into a success.
 {const mkb=k=>Object.assign({world:'earth',budget:1e6},S.EXAMPLES[k]);
  const rep=k=>{const b=mkb(k);return S.missionReport(b,S.runHeadless(b),{name:k});};
- chk('report: clean flight is the only success',rep('B').verdict==='TARGET ALTITUDE REACHED, ALL GATES PASSED');
+ chk('report: clean flight distinguishes altitude milestone from orbit',rep('B').verdict==='ASCENT MILESTONE REACHED, ALL GATES PASSED'&&/not orbital insertion/i.test(rep('B').flight.outcomeText));
  chk('report: pad crash is FAILED',rep('A').verdict==='FAILED'&&rep('A').flight.outcome==='PAD_CRASH');
  chk('report: power failure is FAILED',rep('C').verdict==='FAILED'&&rep('C').flight.outcome==='POWER');
  chk('report: unflown design says NOT FLOWN',S.missionReport(mkb('B'),null,{}).verdict==='NOT FLOWN');

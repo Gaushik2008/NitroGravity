@@ -270,9 +270,10 @@ function scripted(steps, seen) {
     const sent = A.forModel('research_mission', res);
     const s = JSON.stringify(sent);
     assert.strictEqual(sent.sources.length, 2);
-    assert(!('content' in sent.sources[0]), 'page extracts are not re-sent to the model');
+    assert(sent.sources[0].content.length <= 1400, 'page extracts sent to the model are capped');
+    assert.strictEqual(sent.sources[0].content_source, 'search_snippet', 'snippet provenance is explicit');
     assert(sent.sources[0].excerpt.length <= 260);
-    assert(s.length < 1200, 'evidence payload is compact, ' + s.length + ' chars');
+    assert(s.length < 2600, 'evidence payload is compact, ' + s.length + ' chars');
     assert(s.length < JSON.stringify(res).length, 'much smaller than the tool result');
     const again = await tools.run('research_mission', { query: 'weather imager orbit payload power' });
     assert.strictEqual(again.cached, true, 'duplicate query served from the run cache');

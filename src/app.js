@@ -406,7 +406,7 @@ function renderGauges(){
   gate('mass',G.mass.pass,'Mass',Math.round(d.mass).toLocaleString('en-US')+' kg',sub('mass','limit 5,000 kg'),d.mass/6000,5000/6000,G.mass.pass?'OK':'OVER'),
   gate('pow',G.power.pass,'Net power',(d.power>=0?'+':'')+d.power.toFixed(1)+' kW',sub('power','gen '+gen.toFixed(1)+' · draw '+draw.toFixed(1)),gen>0?draw/gen:1,null,G.power.pass?'SURPLUS':'DEFICIT'),
   gate('days',null,'Build time',d.days.toFixed(1)+' days','crew '+build.crew+' · '+Math.round(d.hours)+' work hours',d.days/60,null,'INFO'),
-  gate('apo',G.twr.pass?ap>=100:false,'Est. apogee',G.twr.pass?ap.toFixed(0)+' km':'crash','target 100 km',ap/120,100/120,G.twr.pass?(ap>=100?'ORBIT':'SHORT'):'NO LIFT')
+  gate('apo',G.twr.pass?ap>=100:false,'Est. apogee',G.twr.pass?ap.toFixed(0)+' km':'crash','target 100 km',ap/120,100/120,G.twr.pass?(ap>=100?'100 KM':'SHORT'):'NO LIFT')
  ];
  $('#gauges').innerHTML=rows.join('')+gate('eff',null,'Efficiency index',String(eff),'$'+Math.round(d.cost/Math.max(1,d.payload)).toLocaleString('en-US')+' per kg payload',eff/100,null,'SCORE').replace('<div class="g neutral">','<div class="g neutral" style="grid-column:1/-1">');
  const fails=R.failing.length+(G.twr.pass&&ap<100?1:0);
@@ -459,7 +459,7 @@ function logEv(s,cls,t){const L=$('#log');const d=document.createElement('div');
 function setStatus(s){$('#status').textContent=s;}
 function updHUD(){if(!fl)return;const stage=fl.boosters.some(b=>b.attached&&b.prop>0)?'1 · core + boosters':fl.core.prop>0?'2 · core':'coast';
  let p=fl.core.prop;fl.boosters.forEach(b=>{if(b.attached)p+=b.prop;});
- const spd=Math.abs(fl.v);$('#tele').innerHTML='<span>T+</span><div>'+tfmt(fl.t)+'</div><span>Altitude</span><div>'+(fl.y>=1000?(fl.y/1000).toFixed(1)+' km':Math.round(fl.y)+' m')+'</div><span>Velocity</span><div>'+Math.round(spd)+' m/s</div><span>Throttle</span><div>'+(fl.core.prop>0?'100%':'0%')+'</div><span>Stage</span><div>'+stage+'</div><span>Fuel</span><div>'+Math.round(100*p/prop0)+'%</div><span>Max-Q</span><div>'+(fl.q/1000).toFixed(1)+' kPa</div>'+(fl.twoD?'<span>Downrange</span><div>'+(fl.x/1000).toFixed(1)+' km</div><span>Flight path</span><div>'+fl.gamma.toFixed(0)+'° · pitch '+fl.pitch.toFixed(0)+'°</div>':'');}
+ const spd=Math.abs(fl.v);$('#tele').innerHTML='<span class="tip" data-tip="Mission elapsed time since liftoff">T+</span><div>'+tfmt(fl.t)+'</div><span class="tip" data-tip="Height above sea level">Altitude</span><div>'+(fl.y>=1000?(fl.y/1000).toFixed(1)+' km':Math.round(fl.y)+' m')+'</div><span class="tip" data-tip="Current speed relative to the planet">Velocity</span><div>'+Math.round(spd)+' m/s</div><span class="tip" data-tip="Engine thrust as a percentage of maximum">Throttle</span><div>'+(fl.core.prop>0?'100%':'0%')+'</div><span class="tip" data-tip="Active propulsion phase">Stage</span><div>'+stage+'</div><span class="tip" data-tip="Remaining propellant as a percentage of liftoff load">Fuel</span><div>'+Math.round(100*p/prop0)+'%</div><span class="tip" data-tip="Maximum dynamic pressure (peak aerodynamic stress)">Max-Q</span><div>'+(fl.q/1000).toFixed(1)+' kPa</div>'+(fl.twoD?'<span class="tip" data-tip="Horizontal distance from launch site">Downrange</span><div>'+(fl.x/1000).toFixed(1)+' km</div><span class="tip" data-tip="Flight path angle relative to local horizontal and commanded pitch angle">Flight path</span><div>'+fl.gamma.toFixed(0)+'° · pitch '+fl.pitch.toFixed(0)+'°</div>':'');}
 
 /* ---------- flight ---------- */
 function setLocked(l){document.querySelectorAll('#bay button,#bay input').forEach(b=>{if(b.classList.contains('mute')||b.closest('.sb-h,.sb-nav,.sb-f'))return;b.disabled=l;});if(!l){renderAll();$('#reset').disabled=false;}}
@@ -470,10 +470,10 @@ function launch(){
  flightLog.hiddenAt=null;flightLog.resumedAt=null;flightLog.outcome=null;
  debris.forEach(d=>scene&&scene.remove(d.g));debris.length=0;rebuildRocket();coreDone=false;fairDone=false;deployT=-1;if(rk&&rk.parts['solar-wing'])rk.parts['solar-wing'].forEach(w=>{w.visible=false;});
  mode='countdown';cdT=5.2;setLocked(true);$('#launch').hidden=true;$('#log').innerHTML='';
- $('#tele').hidden=false;$('#speedRow').hidden=false;renderSpeed();$('#hint').textContent='Drag to orbit · Scroll to zoom';setStatus('Countdown');
+ $('#tele').hidden=false;updHUD();$('#speedRow').hidden=false;renderSpeed();$('#hint').textContent='Drag to track flight · Scroll to zoom';setStatus('Countdown');
  cam.dist=17;cam.pol=1.3;announce('Launch sequence started');startRumble();
 }
-function renderSpeed(){$('#speedRow').innerHTML=[1,6,20,60].map(s=>'<button class="btn" data-speed="'+s+'" aria-pressed="'+(speed===s)+'" style="min-height:32px;padding:5px 10px'+(speed===s?';border-color:var(--thrust)':'')+'">'+s+'× '+(s===1?'real time':'')+'</button>').join('')+'<button class="btn" data-pause="1" style="min-height:32px;padding:5px 10px">'+(paused?'Resume':'Pause')+'</button>';}
+function renderSpeed(){$('#speedRow').innerHTML=[1,6,20,60].map(s=>'<button class="btn" data-speed="'+s+'" aria-pressed="'+(speed===s)+'" style="min-height:32px;padding:5px 10px'+(speed===s?';border-color:var(--thrust)':'')+'">'+s+'× '+(s===1?'real time':'')+'</button>').join('')+'<button class="btn" data-pause="1" aria-pressed="'+paused+'" style="min-height:32px;padding:5px 10px">'+(paused?'Resume':'Pause')+'</button>';}
 function tick(dt){
  if(mode==='countdown'){cdT-=dt;const n=Math.ceil(cdT);const c=$('#count');c.hidden=cdT<=0;if(n>=1&&c.textContent!==String(n)){c.textContent=n;c.classList.remove('pop');void c.offsetWidth;c.classList.add('pop');blip(520-n*60,.12,'sine',.04);};if(cdT<=0){c.hidden=true;mode='flight';setStatus('Ascent');ev(fl,'Ignition');flushEv();blip(90,.5,'sawtooth',.06);}return;}
  if(mode!=='flight')return;
@@ -491,7 +491,7 @@ function endFlight(){
  /* Physics completion is recorded separately from the visual one: a hidden tab can finish the
     flight long before a frame is drawn. */
  flightLog.physicsAt=performance.now();flightLog.outcome=fl.outcome;rlAdd(fl.outcome);
- const o=fl.outcome;setStatus(o==='ORBIT'?'Orbit reached':o==='PAD_CRASH'?'Lost on pad':o==='BREAKUP'?'Structural failure':o==='POWER'?'Power failure':'Suborbital');
+ const o=fl.outcome;setStatus(o==='ORBIT'?'100 km milestone reached':o==='PAD_CRASH'?'Lost on pad':o==='BREAKUP'?'Structural failure':o==='POWER'?'Power failure':'Suborbital');
  if(o==='ORBIT'){blip(660,.2,'sine',.05);setTimeout(()=>blip(880,.3,'sine',.05),180);}
  if((o==='ORBIT'||o==='POWER')&&count(build,'solar-wing')){deployT=0;logEv('Solar arrays deployed','ok',fl.t);banner('Solar arrays deployed');}
  const wait=o==='ORBIT'||o==='POWER'?3600:1500;
@@ -505,7 +505,7 @@ function rlLoad(){try{return JSON.parse(localStorage.getItem(RL_KEY)||'[]');}cat
 function rlItem(e){const li=document.createElement('li');li.className=e.ok?'ok':'bad';[['b',e.name],['span',e.desc],['em',e.date]].forEach(p=>{const n=document.createElement(p[0]);n.textContent=p[1];li.appendChild(n);});return li;}
 function rlRender(){const ul=$('#rlList');if(!ul)return;rlLoad().slice().reverse().forEach(e=>ul.insertBefore(rlItem(e),ul.firstChild));while(ul.children.length>7)ul.removeChild(ul.lastChild);}
 function rlAdd(o){const ul=$('#rlList');const km=Math.round((fl.maxY||0)/1000);
- const ok=o==='ORBIT';const res=ok?'Orbit, '+km+' km':o==='PAD_CRASH'?'Lost on the pad':o==='BREAKUP'?'Lost, structure failed at '+km+' km':o==='POWER'?'Power failure in orbit':'Fell short at '+km+' km';
+ const ok=o==='ORBIT';const res=ok?'100 km milestone, '+km+' km':o==='PAD_CRASH'?'Lost on the pad':o==='BREAKUP'?'Lost, structure failed at '+km+' km':o==='POWER'?'Power failure at altitude':'Fell short at '+km+' km';
  const d=new Date();const e={name:mission.name||'Untitled',desc:(mission.payload||mission.purp||'Test flight')+' · '+res,ok:ok,date:d.toLocaleDateString('en-US',{month:'short',day:'2-digit'})};
  rlSave(e);if(ul){ul.insertBefore(rlItem(e),ul.firstChild);while(ul.children.length>7)ul.removeChild(ul.lastChild);}}
 /* ---------- debrief ---------- */
@@ -514,7 +514,7 @@ function gateText(k,g,d,b){
  if(k==='twr')return g.pass?'Thrust is '+g.value.toFixed(2)+'× the rocket’s weight. The minimum is 1.20.':'Thrust is only '+g.value.toFixed(2)+'× the rocket’s weight. It must be at least 1.20 to leave the pad.';
  if(k==='budget')return g.pass?'Hardware and crew cost '+money(g.value)+', under the '+money(g.limit)+' ceiling.':'Hardware and crew cost '+money(g.value)+', which is '+money(g.value-g.limit)+' over the '+money(g.limit)+' ceiling.';
  if(k==='mass')return g.pass?'Launch mass is '+Math.round(g.value)+' kg, within the 5,000 kg pad limit.':'Launch mass is '+Math.round(g.value)+' kg, which is '+Math.round(g.value-g.limit)+' kg over the pad limit.';
- if(k==='power')return g.pass?'Generation beats consumption by '+g.value.toFixed(1)+' kW.':'Consumption exceeds generation by '+(-g.value).toFixed(1)+' kW. Payloads go dark in orbit.';
+ if(k==='power')return g.pass?'Generation beats consumption by '+g.value.toFixed(1)+' kW.':'Consumption exceeds generation by '+(-g.value).toFixed(1)+' kW. Payloads go dark at altitude.';
  return g.pass?'Liftoff load is '+g.value.toFixed(2)+' g. '+m+' holds up to '+g.limit.toFixed(1)+' g.':'Liftoff load is '+g.value.toFixed(2)+' g but '+m+' only holds '+g.limit.toFixed(1)+' g. The structure breaks on ascent.';
 }
 const GN={twr:'Thrust-to-weight',budget:'Budget',mass:'Pad mass',power:'Net power',struct:'Structure'};
@@ -523,7 +523,10 @@ function chart(label,unit,key,col){
  const X=v=>l+(W-l-r)*v/mt,Y=v=>H-b-(H-b-t)*Math.max(0,v)/mv;
  const pts=S.map(s=>X(s.t).toFixed(1)+','+Y(s[key]).toFixed(1)).join(' ');const e=S[S.length-1];
  const evs=fl.events.filter(x=>/separation|cutoff|jettison/.test(x.s)).map(x=>'<line class="ev" x1="'+X(x.t)+'" x2="'+X(x.t)+'" y1="'+t+'" y2="'+(H-b)+'"/>').join('');
- return '<svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="'+label+' over time, peak '+mv.toFixed(key==='alt'?0:0)+' '+unit+'"><line class="ax" x1="'+l+'" x2="'+l+'" y1="'+t+'" y2="'+(H-b)+'"/><line class="ax" x1="'+l+'" x2="'+(W-r)+'" y1="'+(H-b)+'" y2="'+(H-b)+'"/>'+evs+'<polyline class="ln" points="'+pts+'"/><circle cx="'+X(e.t)+'" cy="'+Y(e[key])+'" r="3"/><text x="4" y="'+(t+8)+'">'+Math.round(mv)+'</text><text x="4" y="'+(H-b)+'">0</text><text x="'+l+'" y="'+(H-5)+'">0 s</text><text x="'+(W-r)+'" y="'+(H-5)+'" text-anchor="end">'+Math.round(mt)+' s</text><text x="'+(l+6)+'" y="'+(t+8)+'">'+label+' ('+unit+')</text></svg>';
+ const yTicks=5;const xTicks=5;
+ const yAxis='<g>'+Array.from({length:yTicks},(_,i)=>{const v=mv*(1-i/(yTicks-1));const y=Y(v);return '<line class="tick" x1="'+(l-4)+'" x2="'+l+'" y1="'+y+'" y2="'+y+'"/><text x="'+(l-8)+'" y="'+(y+4)+'" text-anchor="end" font-size="9">'+(key==='alt'?Math.round(v):v.toFixed(1))+'</text>';}).join('')+'</g>';
+ const xAxis='<g>'+Array.from({length:xTicks},(_,i)=>{const v=mt*i/(xTicks-1);const x=X(v);return '<line class="tick" x1="'+x+'" x2="'+x+'" y1="'+(H-b)+'" y2="'+(H-b+4)+'"/><text x="'+x+'" y="'+(H-b+16)+'" text-anchor="middle" font-size="9">'+Math.round(v)+'</text>';}).join('')+'</g>';
+ return '<svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="'+label+' over time, peak '+mv.toFixed(key==='alt'?0:0)+' '+unit+'"><line class="ax" x1="'+l+'" x2="'+l+'" y1="'+t+'" y2="'+(H-b)+'"/><line class="ax" x1="'+l+'" x2="'+(W-r)+'" y1="'+(H-b)+'" y2="'+(H-b)+'"/>'+yAxis+xAxis+evs+'<polyline class="ln" points="'+pts+'"/><circle cx="'+X(e.t)+'" cy="'+Y(e[key])+'" r="3"/><text x="4" y="'+(t+8)+'">'+Math.round(mv)+'</text><text x="4" y="'+(H-b)+'">0</text><text class="x-title" x="'+(W/2)+'" y="'+(H-2)+'" text-anchor="middle" font-size="10" fill="var(--muted)">Time (s)</text><text class="y-title" x="'+(t-12)+'" y="'+(H/2)+'" text-anchor="middle" font-size="10" fill="var(--muted)" transform="rotate(-90,'+(t-12)+','+(H/2)+')">'+label+' ('+unit+')</text></svg>';
 }
 /* ---------- mission report export ---------- */
 function curReport(){return missionReport(build,fl,{name:mission.name,purpose:[mission.payload||mission.purp||'',mission.dest||''].filter(Boolean).join(' to '),samples:samples,generatedAt:new Date().toISOString()});}
@@ -538,9 +541,9 @@ function optCard(){
  if(!box.dataset.run){box.dataset.run='1';box.insertAdjacentHTML('beforeend','<p class="mcs">Searching and flying dispersed flights...</p>');setTimeout(()=>{optCard();},30);return;}
  delete box.dataset.run;const r=optimizeDesign(build,{objective:obj,n:80,reliability:!!($('#optRel')||{}).checked});window._opt=r.candidates;
  const nm={cost:'cost',efficiency:'efficiency',mass:'mass',time:'build time'}[obj];
- const row=(c,i)=>'<div class="fix"><div><b>'+c.label+'</b><p>'+money(c.cost)+', '+Math.round(c.mass)+' kg, '+c.days.toFixed(1)+' days, efficiency '+c.eff+'. Reaches orbit in '+Math.round(c.pOrbit*100)+'% of dispersed flights.</p></div><button class="btn pri" data-optapply="'+i+'">Apply</button></div>';
+ const row=(c,i)=>'<div class="fix"><div><b>'+c.label+'</b><p>'+money(c.cost)+', '+Math.round(c.mass)+' kg, '+c.days.toFixed(1)+' days, efficiency '+c.eff+'. Reaches the 100 km milestone in '+Math.round(c.pOrbit*100)+'% of dispersed flights.</p></div><button class="btn pri" data-optapply="'+i+'">Apply</button></div>';
  box.innerHTML='<p class="mcs">Searched '+r.evaluated+' designs, '+r.feasible+' pass every gate. Your current design: '+money(r.baseline.cost)+', efficiency '+r.baseline.eff+', '+Math.round(r.baseline.pOrbit*100)+'% robust. Ranked by '+nm+'.</p>'
-  +(r.candidates.length?'<div class="list">'+r.candidates.map(row).join('')+'</div>':'<p class="fine">No design in this space reaches orbit reliably. Try adding payload-friendly changes by hand or relax the mission.</p>')
+  +(r.candidates.length?'<div class="list">'+r.candidates.map(row).join('')+'</div>':'<p class="fine">No design in this space reliably reaches the 100 km ascent milestone. Try adjusting the educational scenario.</p>')
   +'<button class="btn" data-deb="opt">Search again</button>';
 }
 /* ---------- trade studies (debrief) ---------- */
@@ -557,7 +560,7 @@ function sweepRun(){
   const lab=(P,v)=>P.unit==='m/s'?Math.round(v)+'':v.toFixed(2);
   let h='<div class="tbw"><table class="hm"><tr><th>'+Y.n+' \\ '+X.n+'</th>'+xs.map(v=>'<th>'+lab(X,v)+'</th>').join('')+'</tr>';
   for(let r=ny-1;r>=0;r--)h+='<tr><th>'+lab(Y,ys[r])+'</th>'+cells[r].map(c=>'<td style="background:rgba(70,200,140,'+(.08+.8*c.pOrbit).toFixed(2)+')">'+Math.round(c.pOrbit*100)+'%</td>').join('')+'</tr>';
-  o.innerHTML=h+'</table></div><p class="mcs">Chance of reaching orbit, 24 seeded flights per cell with all other inputs held nominal. Centre of the grid is not always the design point; read the axes.</p>';};
+  o.innerHTML=h+'</table></div><p class="mcs">Chance of reaching the 100 km ascent milestone, 24 seeded flights per cell with all other inputs held nominal. Centre of the grid is not always the design point; read the axes.</p>';};
  out.innerHTML='<p class="mcs">Running sweep...</p>';setTimeout(step,0);
 }
 function tradeRun(){
@@ -566,29 +569,29 @@ function tradeRun(){
   const front=tradeFront(pts);window._opt=front;
   const cx=pts.map(p=>p.cost),cmin=Math.min(...cx),cmax=Math.max(...cx),W=320,H=170,l=34,bt=22,tp=8,rt=10;const X=v=>l+(W-l-rt)*(cmax>cmin?(v-cmin)/(cmax-cmin):.5),Y=v=>H-bt-(H-bt-tp)*v;
   const fp=front.map(p=>X(p.cost).toFixed(1)+','+Y(p.pOrbit).toFixed(1)).join(' ');
-  const svg='<svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="Cost against chance of reaching orbit"><line class="ax" x1="'+l+'" x2="'+l+'" y1="'+tp+'" y2="'+(H-bt)+'"/><line class="ax" x1="'+l+'" x2="'+(W-rt)+'" y1="'+(H-bt)+'" y2="'+(H-bt)+'"/>'+[0,.5,1].map(v=>'<text x="2" y="'+(Y(v)+3)+'">'+Math.round(v*100)+'%</text>').join('')+'<text x="'+l+'" y="'+(H-6)+'">'+money(cmin)+'</text><text x="'+(W-rt)+'" y="'+(H-6)+'" text-anchor="end">'+money(cmax)+'</text>'+pts.map(p=>'<circle cx="'+X(p.cost).toFixed(1)+'" cy="'+Y(p.pOrbit).toFixed(1)+'" r="'+(p.pareto?4:2.5)+'" style="fill:'+(p.pareto?'var(--thrust)':'var(--muted)')+';opacity:'+(p.pareto?1:.55)+'"><title>'+p.label+': '+money(p.cost)+', '+Math.round(p.pOrbit*100)+'%</title></circle>').join('')+'<polyline class="ln" points="'+fp+'" style="stroke:var(--thrust);stroke-width:1.2;stroke-dasharray:3 3;fill:none"/></svg>';
-  o.innerHTML='<div class="charts">'+svg+'</div><p class="mcs">'+pts.length+' designs pass every gate. Orange points are on the front: nothing else is both cheaper and more likely to reach orbit.</p><div class="list">'+front.map((p,k)=>'<div class="fix"><div><b>'+p.label+'</b><p>'+money(p.cost)+', '+Math.round(p.mass)+' kg, reaches orbit in '+Math.round(p.pOrbit*100)+'% of dispersed flights.</p></div><button class="btn pri" data-optapply="'+k+'">Apply</button></div>').join('')+'</div>';};
+  const svg='<svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="Cost against simulated chance of reaching 100 km"><line class="ax" x1="'+l+'" x2="'+l+'" y1="'+tp+'" y2="'+(H-bt)+'"/><line class="ax" x1="'+l+'" x2="'+(W-rt)+'" y1="'+(H-bt)+'" y2="'+(H-bt)+'"/>'+[0,.5,1].map(v=>'<text x="2" y="'+(Y(v)+3)+'">'+Math.round(v*100)+'%</text>').join('')+'<text x="'+l+'" y="'+(H-6)+'">'+money(cmin)+'</text><text x="'+(W-rt)+'" y="'+(H-6)+'" text-anchor="end">'+money(cmax)+'</text>'+pts.map(p=>'<circle cx="'+X(p.cost).toFixed(1)+'" cy="'+Y(p.pOrbit).toFixed(1)+'" r="'+(p.pareto?4:2.5)+'" style="fill:'+(p.pareto?'var(--thrust)':'var(--muted)')+';opacity:'+(p.pareto?1:.55)+'"><title>'+p.label+': '+money(p.cost)+', '+Math.round(p.pOrbit*100)+'%</title></circle>').join('')+'<polyline class="ln" points="'+fp+'" style="stroke:var(--thrust);stroke-width:1.2;stroke-dasharray:3 3;fill:none"/></svg>';
+  o.innerHTML='<div class="charts">'+svg+'</div><p class="mcs">'+pts.length+' designs pass every gate. Orange points are on the front: nothing else is both cheaper and more likely to reach the 100 km ascent milestone.</p><div class="list">'+front.map((p,k)=>'<div class="fix"><div><b>'+p.label+'</b><p>'+money(p.cost)+', '+Math.round(p.mass)+' kg, reaches the 100 km milestone in '+Math.round(p.pOrbit*100)+'% of dispersed flights.</p></div><button class="btn pri" data-optapply="'+k+'">Apply</button></div>').join('')+'</div>';};
  out.innerHTML='<p class="mcs">Flying '+cands.length+' designs...</p>';setTimeout(step,0);
 }
 function mcCard(){
  const box=$('#mcOut');if(!box)return;const rel=!!($('#mcRel')||{}).checked;const r=monteCarlo(build,{n:300,reliability:rel});const mx=Math.max(1,...r.hist.bins);
  const bars=r.hist.bins.map((c,i)=>{const lo=r.hist.lo+i*r.hist.width;const ok=lo+r.hist.width>=TARGET_ALT/1000;return '<i style="height:'+Math.max(2,Math.round(c/mx*56))+'px" class="'+(ok?'hi':'')+'" title="'+lo.toFixed(0)+' km: '+c+' flights"></i>';}).join('');
  const pc=x=>Math.round(x*100)+'%';
- box.innerHTML='<div class="mcg"><div><b>'+pc(r.pOrbit)+'</b><span>chance of reaching orbit</span></div><div><b>'+r.apogeeKm.p50.toFixed(0)+' km</b><span>median apogee</span></div><div><b>'+r.apogeeKm.p5.toFixed(0)+'–'+r.apogeeKm.p95.toFixed(0)+' km</b><span>90% of flights</span></div></div>'
+  box.innerHTML='<div class="mcg"><div><b>'+pc(r.pOrbit)+'</b><span>chance of reaching 100 km</span></div><div><b>'+r.apogeeKm.p50.toFixed(0)+' km</b><span>median apogee</span></div><div><b>'+r.apogeeKm.p5.toFixed(0)+'–'+r.apogeeKm.p95.toFixed(0)+' km</b><span>90% of flights</span></div></div>'
   +'<div class="mch" role="img" aria-label="Apogee histogram">'+bars+'</div><div class="mcs">Apogee, '+r.hist.lo.toFixed(0)+' to '+(r.hist.lo+r.hist.width*r.hist.bins.length).toFixed(0)+' km. Orange bars reach 100 km.</div>'
-  +(r.failureModes?'<div class="mcs">Random part failures counted: core engine '+Math.round(r.failureModes.rates.coreOut*1000)/10+'% per flight, each booster '+Math.round(r.failureModes.rates.boosterOut*1000)/10+'%, structure strength scatter '+Math.round(r.failureModes.rates.structSigma*100)+'%. '+r.failureModes.coreOut.count+' flights lost the core engine, '+r.failureModes.boosterOut.count+' lost a booster, '+r.failureModes.structural.breakups+' broke up. With no injected failure the chance of orbit is '+Math.round(r.failureModes.noInjectedFailure.pOrbitGiven*100)+'%. These rates are assumptions, not engine data.</div>':'')
+  +(r.failureModes?'<div class="mcs">Random part failures counted: core engine '+Math.round(r.failureModes.rates.coreOut*1000)/10+'% per flight, each booster '+Math.round(r.failureModes.rates.boosterOut*1000)/10+'%, structure strength scatter '+Math.round(r.failureModes.rates.structSigma*100)+'%. '+r.failureModes.coreOut.count+' flights lost the core engine, '+r.failureModes.boosterOut.count+' lost a booster, '+r.failureModes.structural.breakups+' broke up. Without injected failure the 100 km reach rate is '+Math.round(r.failureModes.noInjectedFailure.pOrbitGiven*100)+'%. These rates are assumptions, not engine data.</div>':'')
   +'<div class="mcs">Most sensitive to: '+r.sens.slice(0,3).map(x=>({thrust:'thrust',isp:'Isp',drag:'drag',mass:'dry mass',rho:'air density',wind:'wind'})[x.input]+' ('+(x.corr>0?'+':'−')+Math.abs(x.corr).toFixed(2)+')').join(', ')+'.</div>';
 }
 function showDeb(){
  const d=fl.d,o=fl.outcome,G=d.gates,eff=efficiency(d);const allOk=d.allPass&&o==='ORBIT';
  let head,cls,sub;
- if(allOk){head='Orbit reached. Payload online.';cls='ok';sub='Mission success';}
- else if(o==='ORBIT'||o==='POWER'){head=o==='POWER'?'Mission lost: power starvation.':'Reached orbit, but the design broke the rules.';cls=o==='POWER'?'bad':'warn';sub=o==='POWER'?'Failed in orbit':'Rule violation';}
+ if(allOk){head='100 km ascent milestone reached. Payload online.';cls='ok';sub='Simulation objective achieved';}
+ else if(o==='ORBIT'||o==='POWER'){head=o==='POWER'?'Mission lost: power starvation.':'Reached the 100 km milestone, but the design broke the rules.';cls=o==='POWER'?'bad':'warn';sub=o==='POWER'?'Failed at altitude':'Rule violation';}
  else if(o==='PAD_CRASH'){head='Liftoff failed: not enough thrust.';cls='bad';sub='Lost on the pad';}
  else if(o==='BREAKUP'){head='Structure failed under load.';cls='bad';sub='Lost in flight';}
  else{head='Ran out of delta-v at '+(fl.maxY/1000).toFixed(0)+' km.';cls='bad';sub='Suborbital';}
  const gates=Object.keys(G).map(k=>'<div class="gc'+(G[k].pass?'':' fail')+'"><div class="t"><span>'+GN[k]+'</span><em>'+(G[k].pass?'✓ Pass':'✕ Fail')+'</em></div><div class="v">'+({twr:G[k].value.toFixed(2),budget:money(G[k].value),mass:Math.round(G[k].value)+' kg',power:(G[k].value>=0?'+':'')+G[k].value.toFixed(1)+' kW',struct:G[k].value.toFixed(2)+' g'})[k]+'</div><p>'+gateText(k,G[k],d,build)+'</p></div>').join('');
- const asc=G.twr.pass?'<div class="gc'+(fl.maxY>=100000?'':' fail')+'"><div class="t"><span>Ascent</span><em>'+(fl.maxY>=100000?'✓ Reached 100 km':'✕ Short')+'</em></div><div class="v">'+(fl.maxY/1000).toFixed(1)+' km apogee'+(fl.twoD?' · '+(fl.x/1000).toFixed(1)+' km downrange':'')+'</div><p>'+(fl.maxY>=100000?'Enough delta-v to reach orbital altitude.':'The propellant ran out too early. Cut mass or add thrust and fuel.')+'</p></div>':'';
+ const asc=G.twr.pass?'<div class="gc'+(fl.maxY>=100000?'':' fail')+'"><div class="t"><span>Ascent</span><em>'+(fl.maxY>=100000?'✓ Reached 100 km':'✕ Short')+'</em></div><div class="v">'+(fl.maxY/1000).toFixed(1)+' km apogee'+(fl.twoD?' · '+(fl.x/1000).toFixed(1)+' km downrange':'')+'</div><p>'+(fl.maxY>=100000?'Enough delta-v to reach the 100 km altitude milestone.':'The propellant ran out too early. Cut mass or add thrust and fuel.')+'</p></div>':'';
  const cmp=lastRun?['cost','days','eff'].map(k=>{const dv=({cost:d.cost-lastRun.cost,days:d.days-lastRun.days,eff:eff-lastRun.eff})[k];const good=k==='eff'?dv>0:dv<0;const name={cost:'Cost',days:'Build time',eff:'Efficiency'}[k];const txt=k==='cost'?(dv>=0?'+':'−')+money(Math.abs(dv)):k==='days'?(dv>=0?'+':'−')+Math.abs(dv).toFixed(1)+' d':(dv>=0?'+':'')+dv;return '<span class="d '+(dv===0?'':good?'up':'dn')+'">'+name+' '+txt+'</span>';}).join(''):'<span class="d">First attempt</span>';
  let fixes='';
  if(!allOk){const adv=advise(build);fixes=adv.length?adv.map((a,i)=>'<div class="fix"><div><b>'+a.label+'</b><p>'+(a.fixed.length?'Fixes '+a.fixed.map(x=>(FAIL_TXT(x)||x).toLowerCase()).join(', ')+'. ':'')+(a.left.length?'Still failing: '+a.left.map(x=>(FAIL_TXT(x)||x).toLowerCase()).join(', ')+'. ':'Clears every check. ')+'New thrust-to-weight '+a.d.twr.toFixed(2)+', cost '+money(a.d.cost)+'.</p></div><button class="btn pri" data-apply="'+i+'">Apply</button></div>').join(''):'<p class="fine">No single change fixes this. Try an example design or reset.</p>';}
@@ -600,12 +603,12 @@ function showDeb(){
   +'<div class="deltas"><span class="d">Efficiency index '+eff+'</span><span class="d">'+money(d.cost)+'</span><span class="d">'+d.days.toFixed(1)+' days to build</span><span class="d">'+Math.round(d.mass)+' kg</span>'+(fl.maxQ>0?'<span class="d">Max-Q '+(fl.maxQ/1000).toFixed(1)+' kPa at '+(fl.maxQAlt/1000).toFixed(1)+' km, Mach '+fl.maxQMach.toFixed(1)+'</span>':'')+cmp+'</div>'
   +'<div class="grid2">'+gates+asc+'</div>'
   +(samples.length>2?'<div class="charts">'+chart('Altitude','km','alt')+chart('Velocity','m/s','v')+'</div>':'')
-  +(()=>{if(build.world&&build.world!=='earth')return '';const M=transferCheck(build,'moon'),R=transferCheck(build,'mars');if(!M||!R)return '';const k=x=>(x/1000).toFixed(2);const days=x=>x<30?x.toFixed(1)+' days':Math.round(x)+' days';return '<div class="mc"><h3>Beyond orbit: Moon and Mars</h3><p class="mcn">Patched-conic Hohmann estimates (circular, coplanar orbits, no gravity losses beyond low Earth orbit). Parking orbit 300 km; capture orbit 100 km at the Moon, 300 km at Mars.</p><div class="tbw"><table class="tb"><tr><th>Leg</th><th>Moon</th><th>Mars</th></tr><tr><td>Ground to low Earth orbit</td><td>'+k(M.legs[0].dvMs)+' km/s</td><td>'+k(R.legs[0].dvMs)+' km/s</td></tr><tr><td>Departure burn</td><td>'+k(M.legs[1].dvMs)+' km/s</td><td>'+k(R.legs[1].dvMs)+' km/s</td></tr><tr><td>Capture burn</td><td>'+k(M.legs[2].dvMs)+' km/s</td><td>'+k(R.legs[2].dvMs)+' km/s</td></tr><tr><th>Total</th><th>'+k(M.totalMs)+' km/s</th><th>'+k(R.totalMs)+' km/s</th></tr><tr><td>Cruise</td><td>'+days(M.transferDays)+'</td><td>'+days(R.transferDays)+', window every '+Math.round(R.windowDays)+' days</td></tr><tr><td>This vehicle can deliver</td><td>'+k(M.vehicleIdealMs)+' km/s</td><td>'+k(R.vehicleIdealMs)+' km/s</td></tr><tr><td>Short by</td><td>'+k(M.shortfallMs)+' km/s</td><td>'+k(R.shortfallMs)+' km/s</td></tr><tr><td>Extra upper-stage propellant for '+Math.round(M.payloadKg)+' kg of payload (Isp '+M.isp+' s, tanks ignored)</td><td>'+Math.round(M.upperStagePropKg)+' kg</td><td>'+Math.round(R.upperStagePropKg)+' kg</td></tr></table></div></div>';})()
+  +(()=>{if(build.world&&build.world!=='earth')return '';const M=transferCheck(build,'moon'),R=transferCheck(build,'mars');if(!M||!R)return '';const k=x=>(x/1000).toFixed(2);const days=x=>x<30?x.toFixed(1)+' days':Math.round(x)+' days';return '<div class="mc"><h3>Beyond the 100 km milestone: Moon and Mars</h3><p class="mcn">Patched-conic Hohmann estimates (circular, coplanar orbits, no gravity losses beyond low Earth orbit). Parking orbit 300 km; capture orbit 100 km at the Moon, 300 km at Mars.</p><div class="tbw"><table class="tb"><tr><th>Leg</th><th>Moon</th><th>Mars</th></tr><tr><td>Ground to low Earth orbit</td><td>'+k(M.legs[0].dvMs)+' km/s</td><td>'+k(R.legs[0].dvMs)+' km/s</td></tr><tr><td>Departure burn</td><td>'+k(M.legs[1].dvMs)+' km/s</td><td>'+k(R.legs[1].dvMs)+' km/s</td></tr><tr><td>Capture burn</td><td>'+k(M.legs[2].dvMs)+' km/s</td><td>'+k(R.legs[2].dvMs)+' km/s</td></tr><tr><th>Total</th><th>'+k(M.totalMs)+' km/s</th><th>'+k(R.totalMs)+' km/s</th></tr><tr><td>Cruise</td><td>'+days(M.transferDays)+'</td><td>'+days(R.transferDays)+', window every '+Math.round(R.windowDays)+' days</td></tr><tr><td>This vehicle can deliver</td><td>'+k(M.vehicleIdealMs)+' km/s</td><td>'+k(R.vehicleIdealMs)+' km/s</td></tr><tr><td>Short by</td><td>'+k(M.shortfallMs)+' km/s</td><td>'+k(R.shortfallMs)+' km/s</td></tr><tr><td>Extra upper-stage propellant for '+Math.round(M.payloadKg)+' kg of payload (Isp '+M.isp+' s, tanks ignored)</td><td>'+Math.round(M.upperStagePropKg)+' kg</td><td>'+Math.round(R.upperStagePropKg)+' kg</td></tr></table></div></div>';})()
   +(()=>{const tl=missionTimeline(fl),bd=deltaVBudget(fl),R=x=>Math.round(x);if(!tl.length)return '';const row=(n,v,note)=>'<tr><td>'+n+'</td><td>'+R(v)+' m/s</td><td>'+note+'</td></tr>';return '<div class="mc"><h3>Mission timeline</h3><div class="tbw"><table class="tb"><tr><th>T+</th><th>Event</th><th>Altitude</th><th>Speed</th><th>Mass</th></tr>'+tl.map(r=>'<tr><td>'+r.t.toFixed(0)+' s</td><td>'+r.text+'</td><td>'+r.altKm.toFixed(1)+' km</td><td>'+R(r.speedMs)+' m/s</td><td>'+R(r.massKg)+' kg</td></tr>').join('')+'</table></div><h3 style="margin-top:14px">Delta-v budget to engine cutoff</h3><div class="tbw"><table class="tb"><tr><th>Item</th><th>Delta-v</th><th>What it is</th></tr>'+row('Ideal (vacuum)',bd.idealMs,'What the propellant could give with no gravity or air')+row('Gravity loss',-bd.gravityLossMs,'Fighting gravity while thrusting')+row('Drag loss',-bd.dragLossMs,'Air resistance')+row('Back-pressure loss',-bd.backPressureLossMs,'Engines throttled by ambient air')+row('Steering loss',-bd.steeringLossMs,'Thrust not along the flight path')+row('Other',-bd.otherMs,'Rounding and centrifugal relief')+'<tr><th>Speed at cutoff</th><th>'+R(bd.speedAtCutoffMs)+' m/s</th><th></th></tr></table></div></div>';})()
   +(fl.orbit?'<div class="mc"><h3>Orbital insertion</h3><p class="mcn">The orbit the vehicle would coast on from engine cutoff. Spherical, non-rotating world, no drag after cutoff. The mission goal above is still the 100 km line.</p><div class="mcg"><div><b>'+(fl.orbit.apogeeKm==null?'escape':Math.round(fl.orbit.apogeeKm)+' km')+'</b><span>apogee</span></div><div><b>'+(fl.orbit.perigeeKm==null?'n/a':(fl.orbit.perigeeKm<0?'below surface':Math.round(fl.orbit.perigeeKm)+' km'))+'</b><span>perigee</span></div><div><b>'+Math.round(fl.orbit.horizontalSpeed)+' m/s</b><span>sideways speed (circular here: '+Math.round(fl.orbit.circularSpeedHere)+')</span></div></div><p class="mcs">'+fl.orbit.verdict+'</p></div>':'')
   +(()=>{const sb=stageBudget(build);return sb.stages.length?'<div class="mc"><h3>Stage budget (vacuum)</h3><p class="mcn">Thrust and Isp are vacuum values. In air the engines lose thrust to back-pressure (core 10%, boosters 7% at sea level), so real ascent delta-v is lower.</p><div class="tbw"><table class="tb"><tr><th>Phase</th><th>Burn</th><th>Delta-v</th><th>Mass in &rarr; out</th><th>T/W at ignition</th></tr>'+sb.stages.map(r=>'<tr><td>'+r.name+'</td><td>'+r.burn.toFixed(0)+' s</td><td>'+Math.round(r.dv)+' m/s</td><td>'+Math.round(r.m0)+' &rarr; '+Math.round(r.m1)+' kg</td><td>'+r.twr0.toFixed(2)+'</td></tr>').join('')+'<tr><th>Total</th><th></th><th>'+Math.round(sb.totalDv)+' m/s</th><th></th><th></th></tr></table></div></div>':'';})()
   +'<div class="mc"><h3>Trade studies</h3><p class="mcn">What moves the result most, and what it costs to be robust. Same flight model, seeded, so results repeat.</p>'+tornadoHTML()+'<h3 style="margin-top:14px">Two-input sweep</h3><div id="swOut"><select id="swX" aria-label="Horizontal input">'+Object.keys(SWEEP_PARAMS).map(k=>'<option value="'+k+'"'+(k==='thrust'?' selected':'')+'>'+SWEEP_PARAMS[k].n+'</option>').join('')+'</select> by <select id="swY" aria-label="Vertical input">'+Object.keys(SWEEP_PARAMS).map(k=>'<option value="'+k+'"'+(k==='drag'?' selected':'')+'>'+SWEEP_PARAMS[k].n+'</option>').join('')+'</select> <button class="btn" data-deb="sweep">Run sweep</button></div><h3 style="margin-top:14px">Cost against robustness</h3><div id="trOut"><button class="btn" data-deb="trade">Compare every design</button></div></div>'
-  +'<div class="mc"><h3>Design optimizer</h3><p class="mcn">Tries every booster mix and structural material with your payload and crew kept as they are. A design only counts if it passes every gate and reaches orbit in at least 90% of dispersed flights.</p><div id="optOut"><select id="optObj" aria-label="Optimize for"><option value="cost">Lowest cost</option><option value="efficiency">Best efficiency</option><option value="mass">Lowest mass</option><option value="time">Fastest build</option></select> <label class="mcs"><input type="checkbox" id="optRel"> Count random part failures</label> <button class="btn" data-deb="opt">Find best designs</button></div></div>'
+  +'<div class="mc"><h3>Design optimizer</h3><p class="mcn">Tries every booster mix and structural material with your payload and crew kept as they are. A design only counts if it passes every gate and reaches the 100 km ascent milestone in at least 90% of dispersed flights.</p><div id="optOut"><select id="optObj" aria-label="Optimize for"><option value="cost">Lowest cost</option><option value="efficiency">Best efficiency</option><option value="mass">Lowest mass</option><option value="time">Fastest build</option></select> <label class="mcs"><input type="checkbox" id="optRel"> Count random part failures</label> <button class="btn" data-deb="opt">Find best designs</button></div></div>'
   +'<div class="mc"><h3>Dispersion analysis (Monte Carlo)</h3><p class="mcn">Re-flies this design 300 times with assumed small errors in thrust, Isp, drag, mass, air density and wind. Spreads are assumptions, not measured data.</p><div id="mcOut"><label class="mcs"><input type="checkbox" id="mcRel" checked> Include random part failures (engine out, booster out, weaker structure)</label> <button class="btn" data-deb="mc">Run 300 flights</button></div></div>'
   +'<div><h3 style="font:600 12px var(--display);letter-spacing:.16em;text-transform:uppercase;color:var(--muted);margin:0 0 8px">'+(allOk?'Make it cheaper, faster or more efficient':'What to change')+'</h3><div class="list">'+fixes+'</div></div>'
   +'<div class="row"><button class="btn pri" data-deb="rebuild">Rebuild this design</button><button class="btn" data-deb="replay">Launch again</button><button class=\"btn\" data-deb=\"rjson\">Download report (JSON)</button><button class=\"btn\" data-deb=\"rprint\">Open printable report</button></div></div>';
@@ -622,9 +625,11 @@ function openValidation(){
  box.appendChild(mk('p',null,'These checks run in your browser, on the same functions the simulator uses, against reference values worked out by hand. They test the implemented model against textbook equations. They do not validate it against real launch data.'));
  box.appendChild(mk('div','val-sum '+(bad?'bad':'good'),bad?bad+' of '+rows.length+' checks FAILED':'All '+rows.length+' checks passed'));
  const t=mk('table','val-t');const hd=mk('tr');['Check','Expected','Actual','Tolerance','Result'].forEach(x=>hd.appendChild(mk('th',null,x)));t.appendChild(hd);
+ let firstFailRow=null;
  rows.forEach(r=>{const tr=mk('tr');const c0=mk('td',null,r.name+(r.note?'  ('+r.note+')':''));
   tr.appendChild(c0);tr.appendChild(mk('td',null,fmtV(r.expected)+(r.unit?' '+r.unit:'')));tr.appendChild(mk('td',null,fmtV(r.actual)+(r.unit&&typeof r.actual==='number'?' '+r.unit:'')));
-  tr.appendChild(mk('td',null,typeof r.tol==='number'?'± '+fmtV(r.tol):r.tol));tr.appendChild(mk('td',r.pass?'p':'f',r.pass?'PASS':'FAIL'));t.appendChild(tr);});
+  tr.appendChild(mk('td',null,typeof r.tol==='number'?'± '+fmtV(r.tol):r.tol));tr.appendChild(mk('td',r.pass?'p':'f',r.pass?'PASS':'FAIL'));t.appendChild(tr);
+  if(!r.pass&&!firstFailRow)firstFailRow=tr;});
  box.appendChild(t);
  try{const A=validateAgainstFlight(null,'standard'),G=validateAgainstFlight(null,'gentle');
   box.appendChild(mk('h2',null,'Comparison with a real flight'));
@@ -637,17 +642,18 @@ function openValidation(){
  }catch(err){console.error(err);}
  box.appendChild(mk('h2',null,'Model assumptions and limits'));
  const ul=mk('ul');MODEL_ASSUMPTIONS.forEach(x=>ul.appendChild(mk('li',null,x)));box.appendChild(ul);
- dlg.appendChild(box);dlg.hidden=false;close.focus();}
+ dlg.appendChild(box);dlg.hidden=false;close.focus();
+ if(firstFailRow)requestAnimationFrame(()=>firstFailRow.scrollIntoView({block:'center',behavior:'smooth'}));}
 function closeValidation(){const d=$('#valDlg');d.hidden=true;const b=$('#valBtn');if(b)b.focus();}
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#valDlg').hidden)closeValidation();});
 document.addEventListener('click',e=>{const d=$('#valDlg');if(e.target===d)closeValidation();if(e.target.closest&&e.target.closest('[data-val]'))openValidation();});
 function closeDeb(){clearTimeout(debTimer);$('#deb').hidden=true;}
 function backToBuild(){closeDeb();mode='build';fl=null;exploded=false;visAlt=0;rky=0;if(R){debris.forEach(d=>scene.remove(d.g));debris.length=0;P.life.fill(0);rebuildRocket();rkGroup.visible=true;coreDone=fairDone=false;deployT=-1;}
- $('#log').innerHTML='';$('#tele').hidden=true;$('#speedRow').hidden=true;$('#count').hidden=true;$('#launch').hidden=false;$('#hint').textContent='Drag to orbit · Scroll to zoom · L to launch';setStatus('Build');cam.dist=17;cam.pol=1.32;cam.user=0;stopRumble();setLocked(false);}
+ $('#log').innerHTML='';$('#tele').hidden=true;$('#speedRow').hidden=true;$('#count').hidden=true;$('#launch').hidden=false;$('#hint').textContent='Drag to track flight · Scroll to zoom · L to launch';setStatus('Build');cam.dist=17;cam.pol=1.32;cam.user=0;stopRumble();setLocked(false);}
 
 /* ---------- hero, nav, worlds ---------- */
 const COPY={
- earth:{eye:'Mission : <b>Reach orbit</b>',t:'Earth',c:'Our home world pulls hard: 9.81 m/s² and a thick atmosphere that fights every metre of the climb. Design a rocket that beats gravity, drag and the budget, then fly it.',s:[['Surface gravity','9.81','m/s²'],['Air density','1.225','kg/m³'],['Planet radius','6,371','km'],['Planet type','Terrestrial','']]},
+ earth:{eye:'Mission : <b>Reach the 100 km milestone</b>',t:'Earth',c:'Our home world pulls hard: 9.81 m/s² and a thick atmosphere that fights every metre of the climb. Design a rocket that beats gravity, drag and the budget, then fly it.',s:[['Surface gravity','9.81','m/s²'],['Air density','1.225','kg/m³'],['Planet radius','6,371','km'],['Planet type','Terrestrial','']]},
  moon:{eye:'Mission : <b>Lunar ascent</b>',t:'Moon',c:'One sixth of Earth’s gravity and no air at all. Thrust is easy here, so the real test is building light, cheap and fast. Watch the Earth hang in the black sky.',s:[['Surface gravity','1.62','m/s²'],['Air density','Vacuum',''],['Planet radius','1,737','km'],['Body type','Satellite','']]},
  mars:{eye:'Mission : <b>The red frontier</b>',t:'Mars',c:'A dusty, cold world with a very thin atmosphere and 38% of Earth’s gravity. Fewer drag losses, but every kilogram you carry still counts against the budget.',s:[['Surface gravity','3.71','m/s²'],['Air density','0.020','kg/m³'],['Planet radius','3,390','km'],['Planet type','Terrestrial','']]}
 };
@@ -678,6 +684,7 @@ function bayOpen(){return !$('#app').classList.contains('bay-closed');}
 /* ---------- events ---------- */
 document.addEventListener('click',e=>{
  const t=e.target.closest('button,[data-tab]');if(!t)return;
+ if(t.dataset.demo==='run'){const demo=clone(EXAMPLES.B);demo.name='Example B · 100 km ascent milestone';loadBuild(demo,'Example flight');setView('build');launch();return;}
  if(t.dataset.bay){setBay(t.dataset.bay==='toggle'?!bayOpen():t.dataset.bay==='open');return;}
  if(t.dataset.umSubmit!==undefined){submitUserMat();return;}
  if(t.dataset.pk){pkAct(t.dataset.pk);return;}
@@ -724,10 +731,10 @@ document.addEventListener('keydown',e=>{if(e.target.matches&&e.target.matches('i
 
 /* ---------- mission setup side peek ---------- */
 build.world='earth';
-const mission={name:'Aurora-1',dest:'low earth orbit',purp:'',payload:''};
+const mission={name:'Aurora-1',dest:'100 km altitude',purp:'',payload:''};
 const STEPS=['Mission','Limits','Materials','Plan'];
 const userForm={name:'',rho:'',ys:'',melt:'',k:'',comp:'',use:'',part:'Whole structure',cost:'',err:null,ok:''};
-const escA=v=>String(v==null?'':v).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');
+const escA=v=>String(v==null?'':v).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
 function userMatForm(){const F=userForm,bad=f=>F.err&&F.err.field===f?' class="bad" aria-invalid="true" aria-describedby="um-err"':'',ferr=f=>F.err&&F.err.field===f?'<small class="ferr" id="um-err" role="alert">'+F.err.msg+'</small>':'';
  const inp=(f,label,ph,hint,mode)=>'<div class="fld"><label for="um-'+f+'">'+label+'</label><input id="um-'+f+'" data-um="'+f+'" type="text"'+(mode?' inputmode="'+mode+'"':'')+' value="'+escA(F[f])+'" placeholder="'+ph+'" autocomplete="off"'+bad(f)+'>'+ferr(f)+(hint?'<small>'+hint+'</small>':'')+'</div>';
  return '<h4>Add your own material</h4><p class="note">Enter the data sheet values for a material you want to test. It is checked against your design like the built-in ones.</p>'
@@ -773,12 +780,12 @@ function renderPeek(keep){if($('#peek').hidden)return;renderTop();const top=$('#
  let h='';const B=$('#pkBody');
  if(pkStep===0){
   const dk=parseDest(mission.dest),pk=parsePurp(mission.purp);
-  h+='<div class="fld"><label for="f-name">Mission name</label><input id="f-name" data-f="name" type="text" value="'+mission.name+'" autocomplete="off"></div>'
-   +'<div class="fld"><label for="f-dest">Destination</label><input id="f-dest" data-f="dest" type="text" value="'+mission.dest+'" placeholder="e.g. orbit, geostationary, Moon" autocomplete="off"><small>Read as <b>'+DESTS[dk].n+'</b> · '+DESTS[dk].alt+'. '+DESTS[dk].note+'</small></div>'
-   +'<div class="fld"><label for="f-purp">Purpose of the launch</label><input id="f-purp" data-f="purp" type="text" value="'+mission.purp+'" placeholder="e.g. weather prediction" autocomplete="off"><small>'+(pk?'Read as <b>'+(PURPS[pk]?PURPS[pk].n:'Technology demo')+'</b>. '+(PURPS[pk]?PURPS[pk].tip:'Treated as a technology demo.'):'Type a purpose, for example weather prediction, communications, earth observation, crew transport or navigation.')+'</small></div>';}
+  h+='<div class="fld"><label for="f-name">Mission name</label><input id="f-name" data-f="name" type="text" value="'+escA(mission.name)+'" autocomplete="off"></div>'
+   +'<div class="fld"><label for="f-dest">Destination</label><input id="f-dest" data-f="dest" type="text" value="'+escA(mission.dest)+'" placeholder="e.g. 100 km altitude, geostationary, Moon" autocomplete="off"><small>Read as <b>'+DESTS[dk].n+'</b> · '+DESTS[dk].alt+'. '+DESTS[dk].note+'</small></div>'
+   +'<div class="fld"><label for="f-purp">Purpose of the launch</label><input id="f-purp" data-f="purp" type="text" value="'+escA(mission.purp)+'" placeholder="e.g. weather prediction" autocomplete="off"><small>'+(pk?'Read as <b>'+(PURPS[pk]?PURPS[pk].n:'Technology demo')+'</b>. '+(PURPS[pk]?PURPS[pk].tip:'Treated as a technology demo.'):'Type a purpose, for example weather prediction, communications, earth observation, crew transport or navigation.')+'</small></div>';}
  else if(pkStep===1){
   const pk=PURPS[parsePurp(mission.purp)];const d=evalBuild(build);
-  h+='<div class="fld"><label for="f-pl">Payload mass (kg)</label><input id="f-pl" data-f="payload" type="text" inputmode="decimal" value="'+mission.payload+'" placeholder="'+(pk?pk.pl:'500')+' suggested" autocomplete="off"><small>Satellite or capsule mass the rocket must deliver. Leave blank to use the suggestion.</small></div>'
+  h+='<div class="fld"><label for="f-pl">Payload mass (kg)</label><input id="f-pl" data-f="payload" type="text" inputmode="decimal" value="'+escA(mission.payload)+'" placeholder="'+(pk?pk.pl:'500')+' suggested" autocomplete="off"><small>Satellite or capsule mass the rocket must deliver. Leave blank to use the suggestion.</small></div>'
    +'<div class="fld"><label for="f-bud">Total budget (US dollars)</label><input id="f-bud" data-f="budget" type="text" inputmode="numeric" value="'+Math.round(build.budget)+'" autocomplete="off"><small>Competition ceiling is '+money(LIM.budget)+'. Currently <b>'+money(build.budget)+'</b>.</small></div>'
    +'<div class="fld"><label for="f-crew">Assembly crew (people)</label><input id="f-crew" data-f="crew" type="text" inputmode="numeric" value="'+build.crew+'" autocomplete="off"><small>4 to 10. More people build faster. Each person above 4 costs $30,000.</small></div>'
    +'<div class="use"><b>Starter build right now</b><p>'+money(d.cost)+', '+fmt(d.mass)+' kg, '+d.days.toFixed(0)+' days. This updates as you type.</p></div>';}
@@ -839,7 +846,7 @@ function advance(now,src){
  const simMs=performance.now()-t;
  flightLog.simMs=flightLog.simMs?flightLog.simMs*.9+simMs*.1:simMs;
  if(document.hidden)flightLog.hiddenFrames++;
- else if(R){
+ else if(R&&view!=='workshop'){
   t=performance.now();
   try{frame3D(dt);flightLog.drawn++;}catch(err){console.error(err);}
   const d=performance.now()-t;
@@ -858,6 +865,7 @@ document.addEventListener('visibilitychange',()=>{
 window.addEventListener('focus',()=>{last=performance.now();});
 window.addEventListener('blur',()=>{flightLog.blurred=performance.now();});
 rlRender();init3D();renderAll();renderHero();document.body.dataset.world='earth';setView('hero');logEv('Starter build loaded. Add parts, then launch.','');
+window.NG_READY={initialized:true,renderer:!!R,startupMs:Math.round(performance.now())};
 window.__ngFlight={
  get status(){
   const done=simDone();

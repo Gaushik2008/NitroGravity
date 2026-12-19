@@ -16,6 +16,7 @@ const http = require('http');
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
+process.env.NODE_ENV = 'test';
 
 /* Node < 15 has no AbortController; the handlers need real abort semantics for the timeout path. */
 if (typeof AbortController === 'undefined') {
@@ -53,6 +54,11 @@ function ok(status, body) {
 global.fetch = async (url, opts) => {
   const u = String(url);
   calls.push({ url: u, opts: opts || {} });
+  if (u.indexOf('/v1/scrapes') >= 0) {
+    const scripted = queue.length ? queue.shift() : null;
+    if (scripted && scripted.status) return ok(scripted.status, scripted.body || {});
+    return ok(200, { result: { markdown_content: 'Extracted page text: ' + JSON.parse((opts || {}).body || '{}').url_to_scrape + ' describes the tested mission and its instruments.' } });
+  }
   const b = queue.length ? queue.shift() : null;
   if (!b) {
     if (u.indexOf('/chat/completions') >= 0) return ok(200, { choices: [{ message: { role: 'assistant', content: 'ok' } }] });
@@ -74,6 +80,7 @@ global.fetch = async (url, opts) => {
 };
 
 function reset(script) { calls.length = 0; queue = (script || []).slice(); }
+const searchCalls = () => calls.filter(c => c.url.indexOf('/v1/searches') >= 0);
 
 /* ---------------- server that runs the real handlers ---------------- */
 
@@ -216,7 +223,7 @@ const researchFive = {
     assert.strictEqual(r.body.source_count, 3);
     assert(r.body.sources[0].url.startsWith('https://'));
     assert.strictEqual(r.raw.indexOf(KEY_R), -1, 'probe response must never include the key');
-    assert.strictEqual(calls.length, 1, 'one probe causes one bounded provider search');
+    assert.strictEqual(searchCalls().length, 1, 'one probe causes one bounded provider search');
   });
 
   await t('GET probe reports a missing production credential without calling upstream', async () => {
@@ -293,6 +300,21 @@ const researchFive = {
     assert.strictEqual(calls[0].opts.headers.Authorization, 'Bearer ' + KEY_R, 'key is sent server-side only');
   });
 
+  await t('research extracts bounded page text and labels it separately from snippets', async () => {
+    reset([{ status: 200, body: { result: { links: [
+      { url: 'https://science.nasa.gov/mission/aurora', title: 'Aurora mission', description: 'mission instruments' }
+    ] } } }]);
+    process.env.OLOSTEP_API_KEY = KEY_R;
+    const r = await request('POST', '/api/research', { body: { query: 'Aurora mission instruments' } });
+    assert.strictEqual(r.status, 200);
+    assert.strictEqual(r.body.links[0].content_source, 'page_extract');
+    assert.match(r.body.links[0].content, /Extracted page text/);
+    assert.strictEqual(r.body.research_mode, 'page_extract_with_search_fallback');
+    const scrapes = calls.filter(c => c.url.indexOf('/v1/scrapes') >= 0);
+    assert.strictEqual(scrapes.length, 1);
+    assert(scrapes[0].opts.body.includes('https://science.nasa.gov/mission/aurora'));
+  });
+
   await t('empty and shape-less results return an empty link set', async () => {
     process.env.OLOSTEP_API_KEY = KEY_R;
     for (const body of [{ result: { links: [] } }, { result: {} }, {}, { result: { links: null } }]) {
@@ -326,6 +348,21 @@ const researchFive = {
     assert.strictEqual(capped.status, 200);
     assert.strictEqual(capped.body.count, 5, 'filtered first, then capped at 5');
     assert.strictEqual(capped.body.links[0].url, 'https://nasa.gov/p0', 'valid results survive a junk prefix');
+  });
+
+  await t('localhost and numeric-host results are rejected before exposure or extraction', async () => {
+    reset([{ status: 200, body: { result: { links: [
+      { url: 'http://127.0.0.1/admin', title: 'local' },
+      { url: 'https://localhost/private', title: 'loopback' },
+      { url: 'https://science.nasa.gov/public', title: 'public', description: 'NASA mission' }
+    ] } } }]);
+    process.env.OLOSTEP_API_KEY = KEY_R;
+    const r = await request('POST', '/api/research', { body: { query: 'NASA public mission' } });
+    assert.strictEqual(r.status, 200);
+    assert.deepStrictEqual(r.body.links.map(l => l.url), ['https://science.nasa.gov/public']);
+    const scrapes = calls.filter(c => c.url.indexOf('/v1/scrapes') >= 0);
+    assert.strictEqual(scrapes.length, 1);
+    assert(scrapes.every(c => !/127\.0\.0\.1|localhost/.test(c.opts.body)));
   });
 
   await t('sources are deduplicated and ranked for relevance before the 5-result cap', async () => {
@@ -370,7 +407,7 @@ const researchFive = {
     r = await request('POST', '/api/research', { body: { query: 'launch window analysis' } });
     assert.strictEqual(r.status, 502); assert.strictEqual(r.body.error, 'olostep_upstream_500');
     assert.strictEqual(r.body.timings.attempts, 1, 'one provider request only');
-    assert.strictEqual(calls.length, 1, 'no duplicate billable search');
+    assert.strictEqual(searchCalls().length, 1, 'no duplicate billable search');
     reset([{ status: 200, body: { __badjson: true } }]);
     r = await request('POST', '/api/research', { body: { query: 'launch window analysis' } });
     assert.strictEqual(r.status, 502); assert.strictEqual(r.body.error, 'olostep_failed');
@@ -378,7 +415,7 @@ const researchFive = {
     r = await request('POST', '/api/research', { body: { query: 'launch window analysis' } });
     assert.strictEqual(r.status, 502); assert.strictEqual(r.body.error, 'olostep_failed');
     assert.strictEqual(r.body.timings.attempts, 1, 'network failures are not retried automatically');
-    assert.strictEqual(calls.length, 1);
+    assert.strictEqual(searchCalls().length, 1);
   });
 
   await t('slow but successful research still returns its sources', async () => {
@@ -402,7 +439,7 @@ const researchFive = {
     assert.strictEqual(r.body.error, 'olostep_upstream_503');
     assert.strictEqual(r.body.timings.attempts, 1);
     assert.strictEqual(r.body.timings.retries, 0);
-    assert.strictEqual(calls.length, 1);
+    assert.strictEqual(searchCalls().length, 1);
   });
 
   await t('a 5xx response is reported without a duplicate search', async () => {
@@ -412,7 +449,7 @@ const researchFive = {
     assert.strictEqual(r.status, 502);
     assert.strictEqual(r.body.error, 'olostep_upstream_503');
     assert.strictEqual(r.body.timings.attempts, 1);
-    assert.strictEqual(calls.length, 1, 'the second and third scripted answers are never consumed');
+    assert.strictEqual(searchCalls().length, 1, 'the second and third scripted answers are never consumed');
     assert.strictEqual(r.body.partial, false);
     assert(!('links' in r.body), 'a failed research never returns links');
   });
@@ -424,7 +461,7 @@ const researchFive = {
       const r = await request('POST', '/api/research', { body: { query: 'no retry for ' + status + ' probe' } });
       assert.strictEqual(r.status, 502);
       assert.strictEqual(r.body.error, error);
-      assert.strictEqual(calls.length, 1, status + ' must not be retried');
+      assert.strictEqual(searchCalls().length, 1, status + ' must not be retried');
       assert.strictEqual(r.body.timings.attempts, 1);
     }
   });
@@ -435,7 +472,7 @@ const researchFive = {
     const r = await request('POST', '/api/research', { body: { query: 'malformed json from provider probe' } });
     assert.strictEqual(r.status, 502);
     assert.strictEqual(r.body.error, 'olostep_failed');
-    assert.strictEqual(calls.length, 1, 'a parse failure is not a transient transport failure');
+    assert.strictEqual(searchCalls().length, 1, 'a parse failure is not a transient transport failure');
   });
 
   await t('partial results are returned and labelled, never padded', async () => {
@@ -464,7 +501,7 @@ const researchFive = {
     assert.strictEqual(r.body.partial, true);
     assert.strictEqual(r.body.partial_reason, 'no_usable_sources');
     assert(/empty/.test(r.body.note || ''), 'the note tells the agent research came back empty');
-    assert.strictEqual(calls.length, 1);
+    assert.strictEqual(searchCalls().length, 1);
   });
 
   await t('a stalled Olostep search times out once without a duplicate billable request', async () => {
@@ -476,9 +513,9 @@ const researchFive = {
     assert.strictEqual(r.status, 504);
     assert.strictEqual(r.body.error, 'olostep_timeout');
     assert.strictEqual(r.body.timings.attempts, 1, 'one provider call only');
-    assert.strictEqual(calls.length, 1);
-    assert(dt < 34000, 'always inside the request budget, took ' + dt + ' ms');
-    assert(dt > 28000, 'the full provider timeout elapsed, took ' + dt + ' ms');
+    assert.strictEqual(searchCalls().length, 1);
+    assert(dt < 25000, 'search timeout stays inside the extraction budget, took ' + dt + ' ms');
+    assert(dt > 18000, 'the configured 20-second search timeout elapsed, took ' + dt + ' ms');
   });
 
   await t('identical concurrent research shares one provider call', async () => {
@@ -491,7 +528,7 @@ const researchFive = {
       request('POST', '/api/research', q)
     ]);
     assert(rs.every(r => r.status === 200 && r.body.count === 5), rs.map(r => r.status + ':' + r.body.count).join(','));
-    assert.strictEqual(calls.length, 1, 'one provider request, not three');
+    assert.strictEqual(searchCalls().length, 1, 'one provider request, not three');
     assert.strictEqual(rs.filter(r => r.body.shared).length, 2, 'the followers say they shared the answer');
   });
 
@@ -506,7 +543,7 @@ const researchFive = {
     assert.strictEqual(second.body.cached, true, 'normalised query hits the cache');
     assert.strictEqual(second.body.count, 5);
     assert.strictEqual(second.body.timings.attempts, 0);
-    assert.strictEqual(calls.length, 1, 'only the first request reached the provider');
+    assert.strictEqual(searchCalls().length, 1, 'only the first request reached the provider');
   });
 
   await t('per-IP rate limit allows 30 requests then returns 429', async () => {
@@ -777,6 +814,24 @@ const researchFive = {
         assert.strictEqual(r.headers['access-control-allow-origin'], undefined, 'same-origin: no CORS grant');
       }
     }
+  });
+
+  await t('billable routes fail closed without the shared quota store', async () => {
+    const previous = process.env.NODE_ENV;
+    process.env.NODE_ENV = 'production';
+    delete process.env.UPSTASH_REDIS_REST_URL;
+    delete process.env.UPSTASH_REDIS_REST_TOKEN;
+    process.env.NVIDIA_API_KEY = KEY_A;
+    process.env.OLOSTEP_API_KEY = KEY_R;
+    reset();
+    const research = await request('POST', '/api/research', { body: { query: 'NASA satellite mission design' } });
+    const agent = await request('POST', '/api/agent', { body: { messages: [{ role: 'user', content: 'design a rocket' }] } });
+    assert.strictEqual(research.status, 503);
+    assert.strictEqual(research.body.error, 'shared_rate_limit_unconfigured');
+    assert.strictEqual(agent.status, 503);
+    assert.strictEqual(agent.body.error, 'shared_rate_limit_unconfigured');
+    assert.strictEqual(calls.length, 0, 'no provider is called when global limits are unavailable');
+    process.env.NODE_ENV = previous;
   });
 
   /* ===================== integration contract ===================== */

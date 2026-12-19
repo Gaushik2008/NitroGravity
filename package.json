@@ -1,0 +1,45 @@
+{
+  "name": "nitrogravity",
+  "version": "1.0.0",
+  "description": "<div align=\"center\">",
+  "main": "build.js",
+  "directories": {
+    "doc": "docs",
+    "test": "tests"
+  },
+  "scripts": {
+    "test": "npm run test:unit",
+    "test:unit": "node tests/engineering.js && node tests/validation.js && node tests/atmosphere.js && node tests/orbit.js && node tests/mach.js && node tests/staging.js && node tests/timeline.js && node tests/transfer.js && node tests/user-material.js && node tests/engineering-ref.js && node tests/workshop.js && node tests/rocketimg.js && node tests/model-api.js",
+    "test:heavy": "node tests/montecarlo.js && node tests/trade.js && node tests/reliability.js && node tests/optimizer.js",
+    "test:agent": "node tests/agent-core.js && node tests/agent-flow.js",
+    "test:lifecycle": "node tests/flight-lifecycle.js && node tests/ui-e2e.js && node tests/security-ui.js",
+    "test:proxy": "node tests/proxy-http.js",
+    "test:jsdom": "npm run test:lifecycle",
+    "test:release": "npm run build && npm run test:unit && npm run test:heavy && npm run test:agent && npm run test:lifecycle && npm run test:proxy && npm run test:e2e",
+    "test:all": "npm run test:release",
+    "test:e2e": "npm run build && playwright test",
+    "test:e2e:headed": "npm run build && playwright test --headed",
+    "build": "node build.js",
+    "serve": "serve -s . -c serve.json -l tcp://127.0.0.1:3000 --no-port-switching",
+    "serve:e2e": "serve -s . -c serve.json -l tcp://127.0.0.1:43173 --no-port-switching --no-clipboard --no-request-logging",
+    "dev": "npm run build && npm run serve"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Gaushik2008/NitroGravity.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "bugs": {
+    "url": "https://github.com/Gaushik2008/NitroGravity/issues"
+  },
+  "homepage": "https://github.com/Gaushik2008/NitroGravity#readme",
+  "devDependencies": {
+    "@playwright/test": "^1.45.0",
+    "jsdom": "^29.1.1",
+    "playwright": "^1.45.0",
+    "serve": "^14.2.0",
+    "three": "0.128.0"
+  }
+}

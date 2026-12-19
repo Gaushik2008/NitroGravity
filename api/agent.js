@@ -8,15 +8,7 @@ const KEY = () => process.env.NVIDIA_API_KEY || process.env.Nvidia_key || proces
    reasoning plus the call. 2,048 tokens is the measured ceiling for one tool-calling turn. */
 const MAX_TOKENS = Math.min(4096, Math.max(512, Number(process.env.NG_LLM_MAX_TOKENS) || 2048));
 const ROLES = new Set(['system', 'user', 'assistant', 'tool']);
-const hits = new Map(); // best-effort per-instance rate limit
-const LIMIT = 60, WINDOW = 10 * 60 * 1000;
-
-function limited(ip) {
-  const now = Date.now(), arr = (hits.get(ip) || []).filter(t => now - t < WINDOW);
-  arr.push(now); hits.set(ip, arr);
-  if (hits.size > 500) for (const [k, v] of hits) if (!v.some(t => now - t < WINDOW)) hits.delete(k);
-  return arr.length > LIMIT;
-}
+const sharedLimit = require('./_shared-rate-limit');
 
 function clean(body) {
   if (!body || !Array.isArray(body.messages) || body.messages.length < 1 || body.messages.length > 60) return null;
@@ -46,8 +38,9 @@ module.exports = async (req, res) => {
   if (req.method === 'GET') return res.status(200).json({ ok: true, llm: !!KEY(), model: KEY() ? MODEL : null });
   if (req.method !== 'POST') return res.status(405).json({ error: 'method_not_allowed' });
   if (!KEY()) return res.status(503).json({ error: 'no_api_key' });
-  const ip = String((req.headers['x-forwarded-for'] || '').split(',')[0] || 'local').trim();
-  if (limited(ip)) return res.status(429).json({ error: 'rate_limited' });
+  const ip = sharedLimit.clientIp(req.headers);
+  const quota = await sharedLimit.allow('agent', ip, 60, 600);
+  if (!quota.ok) return res.status(quota.unavailable || quota.configured === false ? 503 : 429).json({ error: quota.unavailable ? 'shared_rate_limit_unavailable' : quota.configured === false ? 'shared_rate_limit_unconfigured' : 'rate_limited' });
   const c = clean(req.body && typeof req.body === 'object' ? req.body : null);
   if (!c) return res.status(400).json({ error: 'bad_request' });
 

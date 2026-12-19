@@ -229,8 +229,8 @@
  function startFly(){if(!A.ready)return;const f=WS.fly(D,A);if(!f.samples.length){return;}pb={f:f,i:0,t:0,speed:3,cur:f.samples[0],roll:0,breakT:0,evi:0,done:false};mode='fly';
   cam.yaw=.55;cam.pitch=.12;cam.dist=Math.max(12,A.height*3.2);cam.ty=A.height*.55;root.classList.add('flying');$('#wsDeb').hidden=true;$('#wsFly').hidden=false;$('#wsLog').innerHTML='';last=0;loop();}
  let last=0;
- function loop(){cancelAnimationFrame(raf);raf=requestAnimationFrame(ts=>{if(mode!=='fly')return;const dt=last?Math.min(.05,(ts-last)/1000):.016;last=ts;
-  if(!pb.done){pb.t+=dt*pb.speed*(pb.f.samples.length>400?2.2:1);const S=pb.f.samples;while(pb.i<S.length-1&&S[pb.i+1].t<=pb.t)pb.i++;pb.cur=S[pb.i];
+ function loop(){cancelAnimationFrame(raf);raf=requestAnimationFrame(ts=>{if(mode!=='fly')return;const elapsed=last?Math.max(0,(ts-last)/1000):.016;const dt=Math.min(.05,elapsed);last=ts;
+  if(!pb.done){pb.t+=elapsed*pb.speed*(pb.f.samples.length>400?2.2:1);const S=pb.f.samples;while(pb.i<S.length-1&&S[pb.i+1].t<=pb.t)pb.i++;pb.cur=S[pb.i];
    while(pb.evi<pb.f.events.length&&pb.f.events[pb.evi].t<=pb.cur.t){const li=document.createElement('li');li.textContent='T+'+pb.f.events[pb.evi].t.toFixed(1)+'  '+pb.f.events[pb.evi].s;$('#wsLog').appendChild(li);pb.evi++;}
    if(pb.cur.tumble)pb.roll+=dt*pb.speed*3.2;
    if(pb.cur.break&&!pb.breakT)pb.breakT=pb.cur.t;
@@ -239,7 +239,7 @@
    if(pb.i>=S.length-1||(pb.breakT&&pb.t>pb.breakT+4)||(pb.cur.tumble&&pb.t>pb.cur.t+2.2&&pb.cur.tumble)){pb.done=true;showDebrief();}}
   draw();loop();});}
  function stopFly(){mode='edit';cancelAnimationFrame(raf);pb=null;root.classList.remove('flying');$('#wsDeb').hidden=true;$('#wsFly').hidden=true;cam.yaw=.7;cam.pitch=.28;fitCam(true);draw();}
- const OUT={ORBIT:['Orbit reached','Your rocket cleared 100 km and made it to space.'],SUBORBITAL:['Fell short','The rocket ran out of speed before 100 km. More delta-v is needed.'],TUMBLE:['Lost control','The rocket tumbled because its centre of pressure sat ahead of its centre of gravity.'],BREAKUP:['Structure failed','A tank buckled under the load. Thicken the wall or widen the tank.'],PAD_CRASH:['Stayed on the pad','Thrust was below weight.'],BLOCKED:['Cannot launch','Fix the red checks first.']};
+ const OUT={ORBIT:['100 km milestone reached','The simplified ascent crossed 100 km. This does not establish orbital insertion.'],SUBORBITAL:['Fell short','The rocket ran out of speed before 100 km. More delta-v is needed.'],TUMBLE:['Lost control','The simplified stability model predicts a tumble.'],BREAKUP:['Structure failed','A tank failed the simplified structural screen.'],PAD_CRASH:['Stayed on the pad','Thrust was below weight.'],BLOCKED:['Cannot launch','Fix the red checks first.']};
  function showDebrief(){const f=pb.f,o=OUT[f.outcome]||['Flight ended',''],good=f.outcome==='ORBIT';const d=$('#wsDeb');
   const tips=[];if(f.outcome==='SUBORBITAL')tips.push('Add propellant or a second stage, raise Isp with a higher expansion ratio upper engine, or cut dry mass.');
   if(f.outcome==='TUMBLE')tips.push('Make the fins larger or move them lower, or add mass to the nose end.');if(f.outcome==='BREAKUP')tips.push('Increase wall thickness on the highlighted tank.');
@@ -278,5 +278,5 @@
  if(window.ResizeObserver)new ResizeObserver(()=>{if(root.hidden)return;size();draw();}).observe(cv);
  window.addEventListener('resize',()=>{if(!root.hidden){size();draw();}});
 
- window.NGWS={show(on){root.hidden=!on;if(on){size();refresh(true);fitCam(true);draw();}else if(mode==='fly')stopFly();},get design(){return D;},get analysis(){return A;},launch:startFly,select(id){sel=id;panels(true);draw();},state(){return {mode:mode,pb:pb&&{t:pb.t,done:pb.done,outcome:pb.f.outcome}};}};
+ window.NGWS={show(on){root.hidden=!on;if(on){size();refresh(true);}else if(mode==='fly')stopFly();},get design(){return D;},get analysis(){return A;},launch:startFly,select(id){sel=id;panels(true);draw();},state(){return {mode:mode,pb:pb&&{t:pb.t,done:pb.done,outcome:pb.f.outcome}};}};
 })();

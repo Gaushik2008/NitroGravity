@@ -5,11 +5,11 @@
  if(!Core||!B||!$('#agent'))return;
  const S={PARTS,MATS,DEF_COMP,DEFAULT_BUDGET,runHeadless,failures,advise,improve,efficiency};
  const EXAMPLES=[
-  'Put a weather camera in orbit as cheaply as possible',
-  'Radar and spectrometer science mission to orbit, budget $1M',
-  'Heavy radar mapper to orbit, budget $1.2M, fastest build'
+  'Put a weather camera at 100 km as cheaply as possible',
+  'Radar and spectrometer science mission to 100 km altitude, budget $1M',
+  'Heavy radar mapper to 100 km altitude, budget $1.2M, fastest build'
  ];
- let ctl=null, llmInfo=null, llmProbe=null;
+ let ctl=null, llmInfo=null, llmProbe=null, providerStatus='checking';
 
  const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e;};
  const trace=$('#ag-trace'), body=$('#agBody');
@@ -33,9 +33,32 @@
  // the probe would silently drop to the local solver. Callers await the same promise.
  async function health(){
   if(llmProbe)return llmProbe;
+  providerStatus='checking';
+  meta();
   llmProbe=(async()=>{
-   try{const r=await fetch('/api/agent',{cache:'no-store'});const j=await r.json();llmInfo=j&&j.llm?j:false;}
-   catch(e){llmInfo=false;}
+   try{
+    const r=await fetch('/api/agent',{cache:'no-store'});
+    if(!r.ok){
+     if(r.status===401)providerStatus='auth-failure';
+     else if(r.status===429)providerStatus='rate-limited';
+     else if(r.status>=500)providerStatus='unavailable';
+     else providerStatus='error';
+     llmInfo=false;
+    }else{
+     const j=await r.json();
+     if(j&&j.llm){
+      llmInfo=j;
+      providerStatus='available';
+     }else{
+      llmInfo=false;
+      providerStatus='offline';
+     }
+    }
+   }catch(e){
+    if(e.name==='AbortError'||e.message.includes('timeout'))providerStatus='timed-out';
+    else providerStatus='unreachable';
+    llmInfo=false;
+   }
    meta();
    return llmInfo;
   })();
@@ -44,10 +67,30 @@
  function meta(extra){
   const m=$('#ag-meta');m.textContent='';
   const on=!!llmInfo&&!$('#ag-offline').checked;
-  m.appendChild(el('span','dot '+(on?'on':'off')));
-  const b=el('b',null,on?'LLM ready':'Local solver');
+  const providerFailed=llmInfo===false;
+  const statusMap={
+   checking: {dot:'checking', label:'Checking provider…'},
+   available: {dot:'on', label:'LLM ready'},
+   offline: {dot:'off', label:'Local solver'},
+   'rate-limited': {dot:'warn', label:'Provider rate-limited — using local solver'},
+   'timed-out': {dot:'warn', label:'Provider timed out — using local solver'},
+   unreachable: {dot:'warn', label:'Provider unreachable — using local solver'},
+   'auth-failure': {dot:'bad', label:'Provider auth failure — check API key'},
+   unavailable: {dot:'bad', label:'Provider unavailable — using local solver'},
+   error: {dot:'bad', label:'Provider error — using local solver'},
+   cancelled: {dot:'off', label:'Request cancelled — using local solver'}
+  };
+  const st=statusMap[providerStatus]||{dot:'off', label:'Local solver'};
+  m.appendChild(el('span','dot '+st.dot));
+  const b=el('b',null,st.label);
   m.appendChild(b);
-  m.appendChild(document.createTextNode(on?' · '+llmInfo.model:(llmInfo===null?' · checking':' · works offline, no key needed')));
+  if(on){
+    m.appendChild(document.createTextNode(' · '+llmInfo.model));
+  }else if(providerFailed){
+    m.appendChild(document.createTextNode(' · '+providerStatus.charAt(0).toUpperCase()+providerStatus.slice(1)+'. Offline solver active.'));
+  }else{
+    m.appendChild(document.createTextNode(' · works offline, no key needed'));
+  }
   if(extra)m.appendChild(document.createTextNode(' · '+extra));
  }
 
@@ -59,7 +102,7 @@
   try{const u=new URL(String(raw||''));return u.protocol==='http:'||u.protocol==='https:'?u.href:'';}catch(e){return '';}
  }
  function renderResearchEvidence(li, result) {
-  const links=(result.links||[]).map(l=>({title:String(l.title||''),description:String(l.description||''),url:safeUrl(l.url)})).filter(l=>l.url);
+  const links=(result.links||[]).map(l=>({title:String(l.title||''),description:String(l.description||''),content:String(l.content||''),contentSource:String(l.content_source||'search_snippet'),url:safeUrl(l.url)})).filter(l=>l.url);
   if (!links.length) return;
   const panel = el('div', 'ag-evidence');
   const hdr = el('div', 'ag-evidence-hdr');
@@ -74,39 +117,60 @@
     title.target = '_blank';
     title.rel = 'noopener noreferrer';
     item.appendChild(title);
-    if (link.description) {
-      const desc = el('div', 'ag-evidence-desc', link.description.slice(0, 300));
+    const evidenceText = link.content ? link.content.slice(0, 420) : link.description.slice(0, 300);
+    if (evidenceText) {
+      const desc = el('div', 'ag-evidence-desc', evidenceText);
       item.appendChild(desc);
     }
     const meta = el('div', 'ag-evidence-meta');
     meta.appendChild(el('span', 'ag-evidence-domain', new URL(link.url).hostname.replace(/^www\./, '')));
+    meta.appendChild(el('span', 'ag-evidence-kind', link.content && link.contentSource === 'page_extract' ? 'Extracted page text' : 'Search snippet'));
     list.appendChild(item);
   });
   panel.appendChild(list);
-  // The proxy runs link discovery only: it never scrapes these pages. Say so, so a title and a
-  // snippet are never read as an extracted, reviewed document.
-  panel.appendChild(el('div', 'ag-evidence-meta', 'Link discovery only: titles, snippets and URLs from the search provider. Page text is not extracted or summarised here.'));
+  // Keep extracted page content distinct from discovery snippets; neither implies verification.
+  const extractedCount=links.filter(l=>l.content&&l.contentSource==='page_extract').length;
+  panel.appendChild(el('div', 'ag-evidence-meta', extractedCount ? 'Extracted text is shown for '+extractedCount+' page'+(extractedCount===1?'':'s')+'; remaining entries are search snippets. Source quality is not independently verified.' : 'Search snippets only. Page text was unavailable, so treat these as leads rather than reviewed evidence.'));
   li.appendChild(panel);
  }
  function render(tools,e){
-  if(e.type==='think'){add('think',e.text);}
+  if(e.type==='think'){
+    const li=add('think llm-reasoning');
+    li.innerHTML='<span class="think-badge">Reasoning</span><span class="think-text">'+escapeHtml(e.text)+'</span>';
+  }
   else if(e.type==='call'){
-   const li=el('li','call');li.appendChild(el('span','nm run',e.name));
+   const li=el('li','call tool-executing');li.appendChild(el('span','nm run',e.name));
    const a=fmtArgs(e.args);if(a)li.appendChild(el('div','args',a));
    byId.set(e.id,li);trace.appendChild(li);scroll();
   }else if(e.type==='result'){
-   const li=byId.get(e.id)||add('call'),nm=li.querySelector('.nm');if(nm)nm.classList.remove('run');
+   const li=byId.get(e.id)||add('call'),nm=li.querySelector('.nm');if(nm){nm.classList.remove('run');li.classList.remove('tool-executing');li.classList.add('tool-result');}
    const d=tools.describe(e.name,e.result);
-   if(d.text)li.appendChild(el('div','res'+(e.result&&e.result.error?' err':''),d.text));
+   const isError=e.result&&e.result.error;
+   const isVerified=e.name==='launch'&&e.result&&e.result.verified;
+   if(d.text){
+     const cls='res'+(isError?' err':'')+(isVerified?' verified':'');
+     const badge=isVerified?'Verified':(isError?'Error':'Result');
+     const resDiv=el('div',cls);
+     resDiv.innerHTML='<span class="result-badge">'+badge+'</span><span class="result-text">'+escapeHtml(d.text)+'</span>';
+     li.appendChild(resDiv);
+   }
    if(e.name === 'research_mission' && e.result && e.result.links) {
      renderResearchEvidence(li, e.result);
    }
    if(d.chips.length){const c=el('div','ag-chips');d.chips.forEach(x=>c.appendChild(el('span',x.k,x.t)));li.appendChild(c);}
    scroll();
-  }else if(e.type==='phase'){add('sys','Stage '+e.phase.toUpperCase());}
-  else if(e.type==='kernel'){add('sys',e.text);}
-  else if(e.type==='aborted'){add('sys','Stopped.');}
+  }else if(e.type==='phase'){
+    const li=add('sys phase');
+    li.innerHTML='<span class="phase-badge">Stage</span><span class="phase-text">'+e.phase.toUpperCase()+'</span>';
+  }
+  else if(e.type==='kernel'){
+    const li=add('sys kernel');
+    li.innerHTML='<span class="kernel-badge">System</span><span class="kernel-text">'+escapeHtml(e.text)+'</span>';
+  }
+  else if(e.type==='aborted'){add('sys warning','Stopped.');}
+  else if(e.type==='warn'){add('sys warning',e.text);}
  }
+ function escapeHtml(t){return String(t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#039;');}
 
  function statsLine(st){
   if(!st)return '';
@@ -204,13 +268,30 @@
    const useLLM=!$('#ag-offline').checked&&llmInfo!==false;
    if(useLLM){
     try{
+     providerStatus='processing';
      meta('thinking');
      const r=await Core.runAgent({brief,llm:llmCall(signal),tools,emit:emitKeep,signal});
      stats=r.stats||stats;
+     providerStatus='available';
     }catch(err){
-     if(signal.aborted)throw err;
-     if(tools.state.launched){finalText='The LLM connection dropped after launch ('+err.message+'). The flight result is above.';}
-     else{
+     if(signal.aborted){
+      providerStatus='cancelled';
+      throw err;
+     }
+     if(err.name==='AbortError'||err.message.includes('timeout')){
+      providerStatus='timed-out';
+     }else if(err.message.includes('401')||err.message.includes('auth')){
+      providerStatus='auth-failure';
+     }else if(err.message.includes('429')||err.message.includes('rate')){
+      providerStatus='rate-limited';
+     }else if(err.message.includes('500')||err.message.includes('502')||err.message.includes('503')){
+      providerStatus='unavailable';
+     }else{
+      providerStatus='error';
+     }
+     if(tools.state.launched){
+      finalText='The LLM connection dropped after launch ('+err.message+'). The flight result is above.';
+     }else{
       add('sys','LLM unavailable ('+err.message+'). Switching to the local solver.');
       engine='Local solver';tools=Core.makeTools(S,ioFor());
       await Core.runAutopilot({brief,tools,S,emit:emitKeep,signal,pace:450});

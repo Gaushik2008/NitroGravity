@@ -2,6 +2,7 @@
 // Vercel runs this on every deploy. Locally: node build.js
 const fs = require('fs');
 const rd = f => fs.readFileSync('src/' + f, 'utf8');
+const three = fs.readFileSync('node_modules/three/build/three.min.js', 'utf8').trim();
 let head = rd('head.html');
 if (!head.includes('</style>')) throw new Error('head.html: no </style> to attach agent.css to');
 head = head.replace('</style>', () => rd('agent.css') + '\n</style>');
@@ -11,7 +12,7 @@ app = app.slice(0, -5) + '\n' + rd('bridge.js') + '\n})();';
 const imgs = fs.readFileSync('src/imgs.json', 'utf8').trim();
 const out = head + '\n' + rd('agent.html') +
   '\n<script>window.NG_IMGS=' + imgs + ';</script>\n' +
-  '<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>\n' +
+  '<script>\n' + three + '\n</script>\n' +
   '<script>\n' + rd('sim.js') + '\n</script>\n' +
   '<script>\n' + rd('workshop.js') + '\n</script>\n' +
   '<script>\n' + rd('agent-core.js') + '\n</script>\n' +
