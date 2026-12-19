@@ -1,21 +1,23 @@
-/* Olostep Search proxy. Keep OLOSTEP_API_KEY server-side.
- *
- * Search is deliberately links-only: Olostep's Search endpoint returns ranked URLs,
- * titles and descriptions. Inline scraping makes the search request wait on several
- * unrelated target websites and was causing 12-second request aborts. Source selection
- * happens here; page extraction can be a separate, explicitly bounded operation later.
+/* Olostep research proxy. Keep OLOSTEP_API_KEY server-side.
+ * Search results are followed by a bounded extraction of up to two selected pages. The
+ * response marks extracted page text separately from discovery snippets, so the agent
+ * cannot present a title or snippet as reviewed source content.
  * Search is a billable discovery call, so do not duplicate it after a timeout. Allow one
  * longer attempt inside the configured Vercel function duration.
  */
 const KEY = () => process.env.OLOSTEP_API_KEY || '';
 const SEARCH_URL = 'https://api.olostep.com/v1/searches';
+const SCRAPE_URL = 'https://api.olostep.com/v1/scrapes';
+const sharedLimit = require('./_shared-rate-limit');
 
 /* --- latency budget ------------------------------------------------------- */
 const BUDGET_MS = 34000;        // leave 11s of headroom inside maxDuration 45000
-const ATTEMPT_MS = 30000;       // Olostep may take longer than a short request timeout
+const ATTEMPT_MS = 20000;       // reserve time for two bounded page extractions
 const MAX_ATTEMPTS = 1;         // search is billable; never duplicate a timed-out search
 const MIN_ATTEMPT_MS = 1500;    // do not start an attempt with less budget than this
 const MAX_SOURCES = 5;
+const MAX_EXTRACTS = 2;
+const EXTRACT_MS = 10000;
 const SEARCH_LIMIT = 3;
 
 /* --- result cache --------------------------------------------------------- */
@@ -25,20 +27,52 @@ const pending = new Map();      // normalised query -> in-flight job (shared, si
 
 const keyOf = query => String(query || '').toLowerCase().replace(/\s+/g, ' ').trim();
 
-const hits = new Map();
-const LIMIT = 30, WINDOW = 10 * 60 * 1000;
-function limited(ip) {
-  const now = Date.now(), recent = (hits.get(ip) || []).filter(t => now - t < WINDOW);
-  recent.push(now); hits.set(ip, recent);
-  if (hits.size > 1000) for (const [k, v] of hits) if (!v.some(t => now - t < WINDOW)) hits.delete(k);
-  return recent.length > LIMIT;
+function extractableUrl(raw) {
+  try {
+    const u = new URL(String(raw || ''));
+    if (u.protocol !== 'https:' || u.username || u.password) return '';
+    const host = u.hostname.toLowerCase();
+    if (!host || host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local') || /^\d+(?:\.\d+){3}$/.test(host) || host.includes(':')) return '';
+    return u.href;
+  } catch (_) { return ''; }
+}
+
+async function extractPage(url) {
+  const ac = new AbortController(), timer = setTimeout(() => ac.abort(), EXTRACT_MS);
+  try {
+    const upstream = await fetch(SCRAPE_URL, {
+      method: 'POST', signal: ac.signal,
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + KEY() },
+      body: JSON.stringify({ url_to_scrape: url, formats: ['markdown'] })
+    });
+    if (!upstream.ok) return '';
+    const data = await upstream.json(), result = data && data.result || {};
+    return String(result.markdown_content || result.text_content || '').replace(/\s+/g, ' ').trim().slice(0, 1800);
+  } catch (_) { return ''; }
+  finally { clearTimeout(timer); }
+}
+
+async function enrichLinks(links) {
+  const targets = links.filter(l => !l.content).filter(l => extractableUrl(l.url)).slice(0, MAX_EXTRACTS);
+  const extracted = await Promise.all(targets.map(async l => [l.url, await extractPage(l.url)]));
+  const byUrl = new Map(extracted);
+  return links.map(l => {
+    const fetched = byUrl.get(l.url) || '', content = fetched || l.content || '';
+    return Object.assign({}, l, content ? { content: content.slice(0, 1800), excerpt: content.slice(0, 320), content_source: fetched ? 'page_extract' : l.content_source } : {
+      content: '', excerpt: String(l.excerpt || l.description || '').slice(0, 320), content_source: 'search_snippet'
+    });
+  });
 }
 
 /* Only absolute http(s) URLs are ever returned to the browser. */
 function safeUrl(raw) {
   try {
     const u = new URL(String(raw || ''));
-    return u.protocol === 'http:' || u.protocol === 'https:' ? u.href : '';
+    const host = u.hostname.toLowerCase();
+    if ((u.protocol !== 'http:' && u.protocol !== 'https:') || u.username || u.password || !host ||
+        host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local') ||
+        /^\d+(?:\.\d+){3}$/.test(host) || host.includes(':')) return '';
+    return u.href;
   } catch (e) { return ''; }
 }
 
@@ -104,12 +138,13 @@ function rankLinks(rawLinks, query) {
       description,
       excerpt: (description || body).slice(0, 320),
       content: body.slice(0, 1800),
+      content_source: body ? 'page_extract' : 'search_snippet',
       rank: authorityScore(url) * 2 + relevanceScore({ title, description }, query) * 3
     });
   }
   ranked.sort((a, b) => b.rank - a.rank);
   return ranked.slice(0, MAX_SOURCES).map(l => ({
-    title: l.title, url: l.url, description: l.description, excerpt: l.excerpt, content: l.content
+    title: l.title, url: l.url, description: l.description, excerpt: l.excerpt, content: l.content, content_source: l.content_source
   }));
 }
 
@@ -121,7 +156,7 @@ async function callProvider(query, ms) {
     const upstream = await fetch(SEARCH_URL, {
       method: 'POST', signal: ac.signal,
       headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + KEY() },
-      /* Links-only discovery: keep the provider's work small; scrape only selected URLs later. */
+      /* Discovery is capped; page extraction is a separate bounded call for selected results. */
       body: JSON.stringify({ query, limit: SEARCH_LIMIT })
     });
     if (!upstream.ok) {
@@ -160,16 +195,18 @@ async function research(query) {
     if (last.kind === 'ok' || !last.retry || attempts >= MAX_ATTEMPTS) break;
   }
   const retries = Math.max(0, attempts - 1);
-  const timings = { total_ms: Date.now() - t0, attempts, retries, attempt_ms: attemptMs, budget_ms: BUDGET_MS, mode: 'links_only' };
+  const timings = { total_ms: Date.now() - t0, attempts, retries, attempt_ms: attemptMs, budget_ms: BUDGET_MS, mode: 'search_plus_bounded_extraction' };
 
   if (last && last.kind === 'ok') {
     const data = last.data, result = data && data.result ? data.result : {};
     const rawLinks = Array.isArray(result.links) ? result.links : [];
-    const links = rankLinks(rawLinks, query);
+    const links = await enrichLinks(rankLinks(rawLinks, query));
+    timings.total_ms = Date.now() - t0;
     const partial = links.length < MAX_SOURCES;
     const body = {
       ok: true, provider: 'Olostep', search_id: data.id || null, links, count: links.length,
-      partial, timings
+      partial, timings,
+      research_mode: links.some(l => l.content_source === 'page_extract') ? 'page_extract_with_search_fallback' : 'search_results_only'
     };
     if (partial) body.partial_reason = links.length ? 'fewer_sources' : 'no_usable_sources';
     if (!links.length) body.note = 'Olostep answered but returned no usable source; treat research as empty, not as evidence.';
@@ -187,21 +224,13 @@ async function research(query) {
   return { status: 502, body: { error: last.error || 'olostep_failed', failure_kind: last.kind, network_code: last.network_code, attempts, retries, timings, partial: false } };
 }
 
-const probeHits = new Map();
-function probeLimited(ip) {
-  const now = Date.now(), previous = probeHits.get(ip) || 0;
-  if (now - previous < 10 * 60 * 1000) return true;
-  probeHits.set(ip, now);
-  if (probeHits.size > 1000) for (const [k, at] of probeHits) if (now - at >= 10 * 60 * 1000) probeHits.delete(k);
-  return false;
-}
-
 module.exports = async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   if (req.method === 'GET') {
     if (/(?:\?|&)probe=1(?:&|$)/.test(String(req.url || ''))) {
-      const ip = String((req.headers['x-forwarded-for'] || '').split(',')[0] || 'local').trim();
-      if (probeLimited(ip)) return res.status(429).json({ ok: false, error: 'probe_rate_limited', diagnostic: 'Wait ten minutes before running another live probe from this address.' });
+      const ip = sharedLimit.clientIp(req.headers);
+      const quota = await sharedLimit.allow('research-probe', ip, 1, 600);
+      if (!quota.ok) return res.status(quota.unavailable || quota.configured === false ? 503 : 429).json({ ok: false, error: quota.unavailable ? 'shared_rate_limit_unavailable' : quota.configured === false ? 'shared_rate_limit_unconfigured' : 'probe_rate_limited' });
       if (!KEY()) return res.status(503).json({ ok: false, configured: false, error: 'olostep_not_configured', diagnostic: 'OLOSTEP_API_KEY is not available to this deployment.' });
       const started = Date.now();
       const out = await research('Olostep live connectivity probe: NASA Earth observation satellite data');
@@ -218,17 +247,19 @@ module.exports = async (req, res) => {
       return res.status(status).json({
         ok, configured: true, provider: 'Olostep',
         latency_ms: timings.total_ms == null ? Date.now() - started : timings.total_ms,
-        attempts: timings.attempts || 0, attempt_ms: timings.attempt_ms || [], mode: timings.mode || 'links_only', failure_kind: out.body && out.body.failure_kind || null, failure_code: out.body && out.body.error || null, network_code: out.body && out.body.network_code || null, source_count: links.length, sources: links, diagnostic
+        attempts: timings.attempts || 0, attempt_ms: timings.attempt_ms || [], mode: out.body && out.body.research_mode || timings.mode || 'search_results_only', failure_kind: out.body && out.body.failure_kind || null, failure_code: out.body && out.body.error || null, network_code: out.body && out.body.network_code || null, source_count: links.length, sources: links, diagnostic
       });
     }
     return res.status(200).json({ ok: true, configured: !!KEY() });
   }
   if (req.method !== 'POST') return res.status(405).json({ error: 'method_not_allowed' });
   if (!KEY()) return res.status(503).json({ error: 'olostep_not_configured', message: 'Add OLOSTEP_API_KEY in Vercel environment variables.' });
-  const ip = String((req.headers['x-forwarded-for'] || '').split(',')[0] || 'local').trim();
-  if (limited(ip)) return res.status(429).json({ error: 'rate_limited' });
+  const ip = sharedLimit.clientIp(req.headers);
   const query = String(req.body && req.body.query || '').trim().slice(0, 500);
   if (query.length < 8) return res.status(400).json({ error: 'query_too_short' });
+
+  const quota = await sharedLimit.allow('research', ip, 30, 600);
+  if (!quota.ok) return res.status(quota.unavailable || quota.configured === false ? 503 : 429).json({ error: quota.unavailable ? 'shared_rate_limit_unavailable' : quota.configured === false ? 'shared_rate_limit_unconfigured' : 'rate_limited' });
 
   const key = keyOf(query);
 

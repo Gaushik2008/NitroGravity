@@ -69,10 +69,9 @@ ok('ideal dv <= best-Isp rocket-equation bound', dvB <= bestCase + 1, 'dv ' + dv
   let n = 0;
   while (f.core.prop > 0 && n++ < 200000) s.stepFlight(f);
   ok('core propellant reaches exactly zero', f.core.prop === 0);
-  const before = f.thrusting;
   s.stepFlight(f); // next step must not produce core thrust from empty tanks
   ok('no negative propellant', f.core.prop >= 0);
-  ok('thrust state is boolean, never NaN', typeof f.thrusting === 'boolean');
+  ok('engine is not thrusting after core propellant is exhausted', f.core.prop === 0 && f.thrusting === false);
 }
 
 /* ---------- 7. Stage transition: booster separates and mass drops ---------- */
@@ -110,8 +109,8 @@ ok('ideal dv <= best-Isp rocket-equation bound', dvB <= bestCase + 1, 'dv ' + dv
   const d = s.evalBuild(empty);
   ok('empty optional catalog still has the fixed stack', d.mass > 0 && d.thrust === 30000);
   ok('vehicleReport handles a vehicle with no payload', s.vehicleReport(empty).payloadMass === 0);
-  const dv0 = s.idealDeltaV(mk({}, 'al-standard'));
-  ok('zero-thrust build yields zero ideal dv', s.idealDeltaV({ counts: {}, mat: 'reclaimed', crew: 4, world: 'earth', budget: 1, comp: { al: 100 } }) >= 0);
+  const emptyCatalogDv = s.idealDeltaV({ counts: {}, mat: 'reclaimed', crew: 4, world: 'earth', budget: 1, comp: { al: 100 } });
+  ok('fixed core stage gives finite positive delta-v with no optional catalog parts', isFinite(emptyCatalogDv) && emptyCatalogDv > 0, emptyCatalogDv.toFixed(0) + ' m/s');
   // Moon world: same build needs less TWR to lift, so twr is higher than on Earth.
   const earthT = s.evalBuild(mk({ 'booster-side': 1 }, 'al-standard', 4, 'earth')).twr;
   const moonT = s.evalBuild(mk({ 'booster-side': 1 }, 'al-standard', 4, 'moon')).twr;

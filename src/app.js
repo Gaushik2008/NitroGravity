@@ -734,7 +734,7 @@ build.world='earth';
 const mission={name:'Aurora-1',dest:'100 km altitude',purp:'',payload:''};
 const STEPS=['Mission','Limits','Materials','Plan'];
 const userForm={name:'',rho:'',ys:'',melt:'',k:'',comp:'',use:'',part:'Whole structure',cost:'',err:null,ok:''};
-const escA=v=>String(v==null?'':v).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');
+const escA=v=>String(v==null?'':v).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
 function userMatForm(){const F=userForm,bad=f=>F.err&&F.err.field===f?' class="bad" aria-invalid="true" aria-describedby="um-err"':'',ferr=f=>F.err&&F.err.field===f?'<small class="ferr" id="um-err" role="alert">'+F.err.msg+'</small>':'';
  const inp=(f,label,ph,hint,mode)=>'<div class="fld"><label for="um-'+f+'">'+label+'</label><input id="um-'+f+'" data-um="'+f+'" type="text"'+(mode?' inputmode="'+mode+'"':'')+' value="'+escA(F[f])+'" placeholder="'+ph+'" autocomplete="off"'+bad(f)+'>'+ferr(f)+(hint?'<small>'+hint+'</small>':'')+'</div>';
  return '<h4>Add your own material</h4><p class="note">Enter the data sheet values for a material you want to test. It is checked against your design like the built-in ones.</p>'
@@ -780,12 +780,12 @@ function renderPeek(keep){if($('#peek').hidden)return;renderTop();const top=$('#
  let h='';const B=$('#pkBody');
  if(pkStep===0){
   const dk=parseDest(mission.dest),pk=parsePurp(mission.purp);
-  h+='<div class="fld"><label for="f-name">Mission name</label><input id="f-name" data-f="name" type="text" value="'+mission.name+'" autocomplete="off"></div>'
-   +'<div class="fld"><label for="f-dest">Destination</label><input id="f-dest" data-f="dest" type="text" value="'+mission.dest+'" placeholder="e.g. 100 km altitude, geostationary, Moon" autocomplete="off"><small>Read as <b>'+DESTS[dk].n+'</b> · '+DESTS[dk].alt+'. '+DESTS[dk].note+'</small></div>'
-   +'<div class="fld"><label for="f-purp">Purpose of the launch</label><input id="f-purp" data-f="purp" type="text" value="'+mission.purp+'" placeholder="e.g. weather prediction" autocomplete="off"><small>'+(pk?'Read as <b>'+(PURPS[pk]?PURPS[pk].n:'Technology demo')+'</b>. '+(PURPS[pk]?PURPS[pk].tip:'Treated as a technology demo.'):'Type a purpose, for example weather prediction, communications, earth observation, crew transport or navigation.')+'</small></div>';}
+  h+='<div class="fld"><label for="f-name">Mission name</label><input id="f-name" data-f="name" type="text" value="'+escA(mission.name)+'" autocomplete="off"></div>'
+   +'<div class="fld"><label for="f-dest">Destination</label><input id="f-dest" data-f="dest" type="text" value="'+escA(mission.dest)+'" placeholder="e.g. 100 km altitude, geostationary, Moon" autocomplete="off"><small>Read as <b>'+DESTS[dk].n+'</b> · '+DESTS[dk].alt+'. '+DESTS[dk].note+'</small></div>'
+   +'<div class="fld"><label for="f-purp">Purpose of the launch</label><input id="f-purp" data-f="purp" type="text" value="'+escA(mission.purp)+'" placeholder="e.g. weather prediction" autocomplete="off"><small>'+(pk?'Read as <b>'+(PURPS[pk]?PURPS[pk].n:'Technology demo')+'</b>. '+(PURPS[pk]?PURPS[pk].tip:'Treated as a technology demo.'):'Type a purpose, for example weather prediction, communications, earth observation, crew transport or navigation.')+'</small></div>';}
  else if(pkStep===1){
   const pk=PURPS[parsePurp(mission.purp)];const d=evalBuild(build);
-  h+='<div class="fld"><label for="f-pl">Payload mass (kg)</label><input id="f-pl" data-f="payload" type="text" inputmode="decimal" value="'+mission.payload+'" placeholder="'+(pk?pk.pl:'500')+' suggested" autocomplete="off"><small>Satellite or capsule mass the rocket must deliver. Leave blank to use the suggestion.</small></div>'
+  h+='<div class="fld"><label for="f-pl">Payload mass (kg)</label><input id="f-pl" data-f="payload" type="text" inputmode="decimal" value="'+escA(mission.payload)+'" placeholder="'+(pk?pk.pl:'500')+' suggested" autocomplete="off"><small>Satellite or capsule mass the rocket must deliver. Leave blank to use the suggestion.</small></div>'
    +'<div class="fld"><label for="f-bud">Total budget (US dollars)</label><input id="f-bud" data-f="budget" type="text" inputmode="numeric" value="'+Math.round(build.budget)+'" autocomplete="off"><small>Competition ceiling is '+money(LIM.budget)+'. Currently <b>'+money(build.budget)+'</b>.</small></div>'
    +'<div class="fld"><label for="f-crew">Assembly crew (people)</label><input id="f-crew" data-f="crew" type="text" inputmode="numeric" value="'+build.crew+'" autocomplete="off"><small>4 to 10. More people build faster. Each person above 4 costs $30,000.</small></div>'
    +'<div class="use"><b>Starter build right now</b><p>'+money(d.cost)+', '+fmt(d.mass)+' kg, '+d.days.toFixed(0)+' days. This updates as you type.</p></div>';}

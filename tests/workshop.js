@@ -14,7 +14,7 @@ d=T.starter.make();d.parts.find(p=>p.kind==='tank').t=.5;A=W.analyze(d);f=W.fly(
 d=T.starter.make();d.parts.find(p=>p.kind==='engine').rt=1.6;A=W.analyze(d);f=W.fly(d,A);ok(A.twr<1.2&&f.outcome==='PAD_CRASH','weak engine stays on the pad ('+f.outcome+', twr '+A.twr.toFixed(2)+')');
 d=T.starter.make();d.parts.find(p=>p.kind==='tank').L=1;A=W.analyze(d);f=W.fly(d,A);ok(f.outcome==='SUBORBITAL','short tank falls short ('+f.outcome+', '+(f.maxY/1000).toFixed(0)+' km)');
 d=T.starter.make();d.parts=d.parts.filter(p=>p.kind!=='payload');ok(W.fly(d).outcome==='BLOCKED','no payload blocks launch');
-for(const k of['starter','twostage','strap']){d=T[k].make();A=W.analyze(d);ok(A.ok&&W.fly(d,A).outcome==='ORBIT',k+' template passes every check and reaches orbit');}
+for(const k of['starter','twostage','strap']){d=T[k].make();A=W.analyze(d);ok(A.ok&&W.fly(d,A).outcome==='ORBIT',k+' template passes every check and crosses 100 km (legacy enum)');}
 // physics sanity
 d=T.starter.make();A=W.analyze(d);const tk=d.parts.find(p=>p.kind==='tank');ok(Math.abs(A.parts.find(q=>q.p===tk).prop-1030*Math.PI*Math.pow(.497,2)*4*.94)<5,'propellant mass = density x tank volume');
 const e1=W.analyze(d).Fsl;d.parts.find(p=>p.kind==='engine').rt*=2;ok(W.analyze(d).Fsl>3*e1,'doubling throat radius roughly quadruples thrust');
@@ -33,15 +33,15 @@ for(const k in T){const dd=T[k].make();
 // Mass accounting must close: dry + propellant is the launch mass, nothing gained or lost.
 for(const k of['starter','twostage','strap']){const aa=W.analyze(T[k].make());
  near('mass conservation '+k+' (dry + prop = wet)',aa.mass.dry+aa.mass.prop,aa.mass.wet,1e-9,' kg');
- ok('mass is finite and positive '+k,isFinite(aa.mass.wet)&&aa.mass.wet>0,Math.round(aa.mass.wet)+' kg');
- ok('centre of gravity sits inside the stack '+k,aa.cg>0&&aa.cg<=aa.height+1e-9,rnd(aa.cg)+' m of '+rnd(aa.height));
- ok('drag area is positive and finite '+k,aa.CdA>0&&isFinite(aa.CdA),rnd(aa.CdA)+' m^2');
- ok('ideal delta-v is positive '+k,aa.dv>0,Math.round(aa.dv)+' m/s');
- ok('every check has a severity and a sentence '+k,aa.checks.length>0&&aa.checks.every(c=>['ok','warn','bad','info'].indexOf(c.k)>=0&&typeof c.t==='string'&&c.t.length>10));}
+ ok(isFinite(aa.mass.wet)&&aa.mass.wet>0,'mass is finite and positive '+k+' ('+Math.round(aa.mass.wet)+' kg)');
+ ok(aa.cg>0&&aa.cg<=aa.height+1e-9,'centre of gravity sits inside the stack '+k+' ('+rnd(aa.cg)+' m of '+rnd(aa.height)+')');
+ ok(aa.CdA>0&&isFinite(aa.CdA),'drag area is positive and finite '+k+' ('+rnd(aa.CdA)+' m^2)');
+ ok(aa.dv>0,'ideal delta-v is positive '+k+' ('+Math.round(aa.dv)+' m/s)');
+ ok(aa.checks.length>0&&aa.checks.every(c=>['ok','warn','bad','info'].indexOf(c.k)>=0&&typeof c.t==='string'&&c.t.length>10),'every check has a severity and a sentence '+k);}
 // A blank design names its blockers instead of failing silently.
 {const ab=W.analyze(T.blank.make());ok(ab.ready===false,'blank sheet is not ready');
  ok(['payload','avionics','engine'].every(k=>ab.blockers.indexOf(k)>=0),'blank sheet names payload, avionics and engine ('+ab.blockers.join(',')+')');}
-// A claimed orbit must be a real 100 km flight, never just a label.
+// The legacy ORBIT code must correspond to a real crossing of the 100 km altitude threshold.
 for(const k of['starter','twostage','strap']){const ff=W.fly(T[k].make());
  ok(['ORBIT','SUBORBITAL','TUMBLE','BREAKUP','PAD_CRASH','BLOCKED'].indexOf(ff.outcome)>=0,'flight '+k+' returns a known outcome ('+ff.outcome+')');
  ok(isFinite(ff.maxY)&&ff.maxY>=0,'flight '+k+' apogee is finite and non-negative ('+(ff.maxY/1000).toFixed(1)+' km)');

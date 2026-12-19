@@ -208,11 +208,11 @@ The local solver remains available when the LLM is not configured or cannot be r
 
 The server-side `/api/research` endpoint connects the agent's `research_mission` tool to Olostep. The documented research flow prioritizes authoritative aerospace sources and returns source metadata and extracts when retrieval succeeds.
 
-The browser does not need direct access to the Olostep key. Research availability depends on provider configuration and successful upstream requests. A discovered URL must not be described as fully read evidence unless page extraction actually succeeded.
+The browser does not need direct access to the Olostep key. Research searches are followed by page extraction for at most two selected public HTTPS results. Each result labels extracted text separately from a search snippet; a discovered URL or snippet is not full source evidence.
 
 ### Data and key protection
 
-Both provider keys belong in Vercel environment variables. They must never be placed in browser code, committed to the repository, or printed in client-visible diagnostics.
+Provider keys belong in Vercel environment variables. Billable routes also require shared Upstash Redis REST credentials so rate limits apply across serverless instances. If the shared store is missing or unavailable, paid requests fail closed. Keys must never be placed in browser code, committed to the repository, or printed in client-visible diagnostics.
 
 ## Architecture
 
@@ -323,13 +323,15 @@ The deployed preview is behind Vercel Deployment Protection, so the deployed pag
 1. Import this repository into Vercel.
 2. Keep the project root at the repository root.
 3. The repository's `vercel.json` configures the build and serverless API routes.
-4. Add provider keys under **Project Settings → Environment Variables**.
+4. Add provider keys and Upstash Redis REST credentials under **Project Settings → Environment Variables**.
 5. Deploy using your preferred Vercel deployment workflow.
 
 | Variable | Required | Purpose |
 |---|---|---|
 | `NVIDIA_API_KEY` | Optional | Enables the Nemotron agent |
 | `OLOSTEP_API_KEY` | Optional | Enables live Olostep research |
+| `UPSTASH_REDIS_REST_URL` | Required for paid routes | Shared atomic rate-limit store |
+| `UPSTASH_REDIS_REST_TOKEN` | Required for paid routes | Authenticates the rate-limit store |
 | `NG_LLM_MODEL` | Optional | Overrides the default Nemotron model |
 
 Without provider keys, the deterministic local solver remains available. Do not expose secrets in client-side environment variables.

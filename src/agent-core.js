@@ -31,6 +31,7 @@
     '- set the budget only if the brief states one; size power to the payload you chose; apply the priority the brief names (cheapest / fastest) and no other.',
     '',
     'Launch gates a design must pass: thrust-to-weight >= 1.2, cost within budget, launch mass <= 5,000 kg, net power > 0 kW, liftoff load within the structure limit, and apogee >= 100 km.',
+    'Terminology: 100 km is an altitude milestone, not orbit. Never say orbit was reached, achieved, or established unless the simulator explicitly verifies orbital insertion. This simulator reports an ascent/apogee result, not orbital insertion.',
     'Fixed parts: Avionics Capsule and Core Stage. You choose up to 2 boosters in total, up to 2 solar wings, 1 RTG, one each of camera, spectrometer and radar, a structure material, and a crew of 4-10.',
     '',
     'Required stages, in this order. The kernel tracks them and tells you when one is still open:',
@@ -434,7 +435,8 @@
         const links = res.links || [];
         if (!links.length) return { ok: false, text: 'Olostep returned no usable sources, so this run has no live research evidence.', chips: [] };
         const titles = links.map(l => l.title).slice(0, 3).join('; ');
-        return { ok: true, text: 'Olostep returned ' + links.length + ' web sources for mission research.' + (titles ? ' Top: ' + titles : ''), chips: links.map(l => chip(String(l.title || '').slice(0, 40), true)) };
+        const extracted = links.filter(l => l.content_source === 'page_extract' && String(l.content || '').length > 0).length;
+        return { ok: true, text: 'Olostep returned ' + links.length + ' web sources; extracted page text from ' + extracted + (extracted === 1 ? ' page.' : ' pages.') + (titles ? ' Top: ' + titles : ''), chips: links.map(l => chip(String(l.title || '').slice(0, 40), true)) };
       }
       if (name === 'get_catalog') return { ok: true, text: 'Read ' + res.parts.length + ' parts, ' + res.materials.length + ' materials and the launch gates.', chips: [] };
       if (name === 'set_budget') return { ok: true, text: 'Budget set to ' + money(res.budget_usd) + '.', chips: [] };
@@ -478,7 +480,7 @@
       const links = (res.links || []).slice(0, 4);
       return {
         provider: res.provider || 'Olostep', count: links.length, cached: res.cached || undefined,
-        sources: links.map(l => ({ title: String(l.title || '').slice(0, 120), url: l.url, excerpt: String(l.excerpt || l.description || '').slice(0, 260) })),
+        sources: links.map(l => ({ title: String(l.title || '').slice(0, 120), url: l.url, excerpt: String(l.excerpt || l.description || '').slice(0, 260), content: String(l.content || '').slice(0, 950), content_source: l.content_source || 'search_snippet' })),
         note: links.length ? 'Evidence only; the simulator decides what flies.' : 'No usable sources were returned.'
       };
     }
@@ -525,11 +527,19 @@
     const urls = tools && typeof tools.researchUrls === 'function' ? tools.researchUrls() : [];
     const allowed = Object.create(null);
     urls.forEach(u => { allowed[u] = true; });
-    const cleaned = String(text || '').replace(/https?:\/\/[^\s<>"'\x60)\]]+/gi, raw => {
+    let cleaned = String(text || '').replace(/https?:\/\/[^\s<>"'\x60)\]]+/gi, raw => {
       let url = raw, suffix = '';
       while (/[.,;:!?]$/.test(url)) { suffix = url.slice(-1) + suffix; url = url.slice(0, -1); }
       return allowed[url] ? url + suffix : '[unverified link removed]' + suffix;
     });
+    const flight = tools && tools.state && tools.state.flight;
+    if (/\b(?:orbit|orbital)\b.{0,48}\b(?:reach(?:ed)?|achiev(?:ed|es)|establish(?:ed|es)|insertion)\b|\b(?:reach(?:ed)?|achiev(?:ed|es)|establish(?:ed|es))\b.{0,48}\b(?:orbit|orbital)\b/i.test(cleaned)) {
+      const apogee = flight && Number.isFinite(Number(flight.apogee_km)) ? Math.round(Number(flight.apogee_km)) : null;
+      const milestone = flight && flight.outcome === 'ORBIT'
+        ? 'The simulator crossed the 100 km altitude milestone at ' + apogee + ' km; orbital insertion is not verified.'
+        : 'The simulator did not verify orbital insertion. Its flight result is ' + String(flight && flight.outcome || 'unavailable') + (apogee == null ? '.' : ' with an apogee of ' + apogee + ' km.');
+      cleaned = cleaned.replace(/\b(?:orbit|orbital)\b.{0,48}\b(?:reach(?:ed)?|achiev(?:ed|es)|establish(?:ed|es)|insertion)\b|\b(?:reach(?:ed)?|achiev(?:ed|es)|establish(?:ed|es))\b.{0,48}\b(?:orbit|orbital)\b/gi, milestone);
+    }
     const note = urls.length
       ? 'Research provenance: live Olostep retrieval. Sources returned for this mission: ' + urls.slice(0, 5).join(' | ') + '. Simulator metrics and flight outcomes come from the simulator, not these web sources.'
       : 'Research provenance: Olostep returned no usable sources for this mission. No live external research is available; external factual claims above are unverified. Simulator metrics and flight outcomes come from the simulator.';

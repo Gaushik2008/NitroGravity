@@ -132,10 +132,11 @@ function fakeIO(log) {
     const llm = async messages => { seen.push(messages.length); return script[i++]; };
     const r = await A.runAgent({ brief: 'weather camera to orbit', llm, tools, emit: e => ev.push(e) });
     assert(r.ok && r.model === 'fake-model' && r.tokens === 310);
-    // The controller's answer is kept verbatim and the kernel appends the research provenance
-    // note, so the report can never look like it cited sources it never retrieved.
+    // The kernel corrects unsupported orbital claims from the simulator record, then appends
+    // research provenance so model prose cannot overstate either result.
     const fin = ev.filter(e => e.type === 'final')[0].text;
-    assert(fin.indexOf('Orbit reached at 114 km.') === 0, 'model answer is kept verbatim: ' + fin);
+    assert(fin.includes('The simulator crossed the 100 km altitude milestone at ' + Math.round(tools.state.flight.apogee_km) + ' km; orbital insertion is not verified.'), 'unsupported orbit claim is replaced with the simulator result: ' + fin);
+    assert(!/Orbit reached at 114 km/.test(fin), 'model-invented orbit wording is removed');
     assert(/Research provenance: Olostep returned no usable sources/.test(fin), 'no-source provenance note is attached: ' + fin);
     assert.strictEqual(ev.find(e => e.type === 'think').text, 'Checking the catalog.');
     const bad = ev.find(e => e.type === 'result' && e.id === 'c4');

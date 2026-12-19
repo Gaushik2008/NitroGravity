@@ -102,7 +102,7 @@
   try{const u=new URL(String(raw||''));return u.protocol==='http:'||u.protocol==='https:'?u.href:'';}catch(e){return '';}
  }
  function renderResearchEvidence(li, result) {
-  const links=(result.links||[]).map(l=>({title:String(l.title||''),description:String(l.description||''),url:safeUrl(l.url)})).filter(l=>l.url);
+  const links=(result.links||[]).map(l=>({title:String(l.title||''),description:String(l.description||''),content:String(l.content||''),contentSource:String(l.content_source||'search_snippet'),url:safeUrl(l.url)})).filter(l=>l.url);
   if (!links.length) return;
   const panel = el('div', 'ag-evidence');
   const hdr = el('div', 'ag-evidence-hdr');
@@ -117,18 +117,20 @@
     title.target = '_blank';
     title.rel = 'noopener noreferrer';
     item.appendChild(title);
-    if (link.description) {
-      const desc = el('div', 'ag-evidence-desc', link.description.slice(0, 300));
+    const evidenceText = link.content ? link.content.slice(0, 420) : link.description.slice(0, 300);
+    if (evidenceText) {
+      const desc = el('div', 'ag-evidence-desc', evidenceText);
       item.appendChild(desc);
     }
     const meta = el('div', 'ag-evidence-meta');
     meta.appendChild(el('span', 'ag-evidence-domain', new URL(link.url).hostname.replace(/^www\./, '')));
+    meta.appendChild(el('span', 'ag-evidence-kind', link.content && link.contentSource === 'page_extract' ? 'Extracted page text' : 'Search snippet'));
     list.appendChild(item);
   });
   panel.appendChild(list);
-  // The proxy runs link discovery only: it never scrapes these pages. Say so, so a title and a
-  // snippet are never read as an extracted, reviewed document.
-  panel.appendChild(el('div', 'ag-evidence-meta', 'Link discovery only: titles, snippets and URLs from the search provider. Page text is not extracted or summarised here.'));
+  // Keep extracted page content distinct from discovery snippets; neither implies verification.
+  const extractedCount=links.filter(l=>l.content&&l.contentSource==='page_extract').length;
+  panel.appendChild(el('div', 'ag-evidence-meta', extractedCount ? 'Extracted text is shown for '+extractedCount+' page'+(extractedCount===1?'':'s')+'; remaining entries are search snippets. Source quality is not independently verified.' : 'Search snippets only. Page text was unavailable, so treat these as leads rather than reviewed evidence.'));
   li.appendChild(panel);
  }
  function render(tools,e){

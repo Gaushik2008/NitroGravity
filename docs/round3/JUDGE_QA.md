@@ -102,10 +102,11 @@ Source: `src/agent-core.js` (kernel, tools, offline solver), `src/agent-ui.js` (
 **Server-side proxy only** (`api/research.js`):
 
 - **Credential isolation**: `OLOSTEP_API_KEY` read only in Vercel serverless function; never in browser bundle (verified by `tests/proxy-http.js` lines 805–816).
-- **No billable-call duplication**: 5xx upstream errors return `olostep_upstream_XXX` **without retry**; 30 s timeout aborts once; identical concurrent requests deduplicated to one provider call.
+- **No billable-call duplication**: 5xx upstream errors return `olostep_upstream_XXX` **without retry**; search aborts once after 20 s; at most two page extractions run concurrently with a 10 s timeout each; identical concurrent requests deduplicate the search.
 - **Input validation**: Query clamped to 500 chars, rejects <8 chars; malformed JSON handled gracefully.
 - **Output sanitization**: URLs restricted to http/https; deduplicated by canonical URL; ranked by authority (NASA/ESA/space agency domains); partial results labeled `fewer_sources`/`no_usable_sources`—never padded.
-- **Rate limiting**: Per-IP 30 req/10 min with stale-entry sweep.
+- **Rate limiting**: Shared atomic Upstash Redis limits (research 30, agent 60, model studio 20 requests per IP per 10 minutes); billable routes fail closed if Redis is not configured or unavailable.
+- **Research depth**: Search results are followed by at most two bounded Olostep page extractions. UI and payload label extracted text separately from search snippets; no source is presented as independently verified.
 - **Probe endpoint**: `GET /api/research?probe=1` validates key presence without upstream call.
 
 Tests: 42/42 proxy-http research checks pass, including live auth-failure probes (`LIVE=1`).
@@ -203,11 +204,11 @@ Source: `index.html` (1150+ lines CSS + HTML), `src/app.js` UI logic.
 | Credential isolation | API keys only in Vercel serverless env; never in frontend (verified by tests) |
 | XSS protection | All `innerHTML` uses static templates or escaped values (`esc()`, `escA()`, `e()`, `cleanText()`) |
 | Injection prevention | `validateUserMaterial` bounds all numerics; `sanitize()` clamps dimensions; `count()` rejects NaN/Infinity/negative |
-| Rate limiting | Per-IP: research 30/10min, agent 60; billable-call discipline (no 5xx retries) |
+| Rate limiting | Shared per-IP quotas: research 30, agent 60, model generation 20 per 10 min; fail closed without shared Redis |
 | Dependency audit | `npm audit` → 0 vulnerabilities (only `jsdom@29.1.1` devDependency) |
 | Headers | `Cache-Control: no-store` on functions; no CORS grants on 405 |
 
-Limitations: No CSP header in `vercel.json` (static hosting); per-instance rate limiting not global in serverless; no automated SAST/DAST in CI.
+Limitations: No CSP header in `vercel.json` (static hosting); public endpoints still require monitoring and quotas; no automated SAST/DAST in CI.
 
 ---
 

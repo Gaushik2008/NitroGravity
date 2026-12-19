@@ -12,7 +12,7 @@
     "test:unit": "node tests/engineering.js && node tests/validation.js && node tests/atmosphere.js && node tests/orbit.js && node tests/mach.js && node tests/staging.js && node tests/timeline.js && node tests/transfer.js && node tests/user-material.js && node tests/engineering-ref.js && node tests/workshop.js && node tests/rocketimg.js && node tests/model-api.js",
     "test:heavy": "node tests/montecarlo.js && node tests/trade.js && node tests/reliability.js && node tests/optimizer.js",
     "test:agent": "node tests/agent-core.js && node tests/agent-flow.js",
-    "test:lifecycle": "node tests/flight-lifecycle.js && node tests/ui-e2e.js",
+    "test:lifecycle": "node tests/flight-lifecycle.js && node tests/ui-e2e.js && node tests/security-ui.js",
     "test:proxy": "node tests/proxy-http.js",
     "test:jsdom": "npm run test:lifecycle",
     "test:release": "npm run build && npm run test:unit && npm run test:heavy && npm run test:agent && npm run test:lifecycle && npm run test:proxy && npm run test:e2e",

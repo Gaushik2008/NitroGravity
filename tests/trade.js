@@ -12,8 +12,8 @@ t('apogee rises with thrust along x and falls with drag along y',A.cells[0][4].a
 const mid=S.sweep2D(B,{x:'thrust',y:'drag',metric:'apogee',nx:3,ny:3,xRange:[.9,1.1],yRange:[.7,1.3]});
 t('the centre cell (thrust 1, drag 1) equals the nominal calm flight',Math.abs(mid.cells[1][1].apogeeKm-T.nominalApogeeKm)<1e-9);
 const P=S.sweep2D(B,{x:'thrust',y:'drag',metric:'pOrbit',nx:4,ny:4,n:20});
-t('P(orbit) cells lie in 0..1',P.cells.every(r=>r.every(c=>c.pOrbit>=0&&c.pOrbit<=1)));
-t('P(orbit) is higher at high thrust and low drag than the reverse',P.cells[0][3].pOrbit>P.cells[3][0].pOrbit,P.cells[0][3].pOrbit+' vs '+P.cells[3][0].pOrbit);
+t('simulated 100 km milestone probabilities stay within 0..1',P.cells.every(r=>r.every(c=>c.pOrbit>=0&&c.pOrbit<=1)));
+t('high thrust and low drag raise the simulated 100 km reach rate',P.cells[0][3].pOrbit>P.cells[3][0].pOrbit,P.cells[0][3].pOrbit+' vs '+P.cells[3][0].pOrbit);
 t('sweeps are deterministic for a fixed seed',JSON.stringify(P)===JSON.stringify(S.sweep2D(B,{x:'thrust',y:'drag',metric:'pOrbit',nx:4,ny:4,n:20})));
 let bad=0;[()=>S.sweep2D(B,{x:'thrust',y:'thrust'}),()=>S.sweep2D(B,{x:'nope',y:'drag'})].forEach(f=>{try{f();}catch(e){bad++;}});
 t('rejects a repeated or unknown parameter',bad===2);
